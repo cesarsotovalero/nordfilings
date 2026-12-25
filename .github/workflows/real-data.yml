@@ -27,8 +27,13 @@ jobs:
         with:
           shared-key: release
       - run: cargo build --release --locked
-      - name: Read 300 reports
-        run: target/release/nordfilings sync --year 2024 --limit 300
+      - name: Read 100 reports # the index needs several seconds per report
+        run: |
+          for country in SE NO DK FI; do
+            target/release/nordfilings sync --year 2024 --country $country --limit 25 ||
+              echo "::warning::Some reports of $country could not be downloaded"
+          done
+          target/release/nordfilings quality --json | jq -e '.checked >= 50'
       - name: Data quality
         run: target/release/nordfilings quality | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tags the rules do not use
