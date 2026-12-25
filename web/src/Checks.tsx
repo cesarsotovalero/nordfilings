@@ -17,7 +17,7 @@ export function Checks() {
       </p>
       <h2>By check</h2>
       <Rates
-        rows={data.checks.map((c) => ({ key: c.id, label: c.label, part: c.passed, whole: c.passed + c.failed }))}
+        rows={data.checks.filter((c) => c.passed + c.failed > 0).map((c) => ({ key: c.id, label: c.label, part: c.passed, whole: c.passed + c.failed }))}
         heading="Check"
         unit="reports pass"
       />
@@ -34,7 +34,7 @@ export function Checks() {
       />
       <h2>How often each number is available</h2>
       <Rates
-        rows={data.coverage.map((c) => ({ key: c.item, label: c.label, part: c.filings, whole: data.filings }))}
+        rows={data.coverage.filter((c) => c.filings > 0).map((c) => ({ key: c.item, label: c.label, part: c.filings, whole: data.filings }))}
         heading="Number"
         unit="reports have it"
       />

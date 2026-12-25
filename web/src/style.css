@@ -487,8 +487,12 @@ select {
   padding: 0;
   cursor: pointer;
 }
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
 .hash {
-  margin-left: 1rem;
   color: var(--quiet);
   font-size: 0.85rem;
 }

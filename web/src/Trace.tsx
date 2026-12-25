@@ -1,5 +1,5 @@
 import { type Explanation, query, useApi } from './api'
-import { date, exact, fiscalYear, unitName } from './format'
+import { date, exact, fiscalYear, knownOn, unitName } from './format'
 
 /** The path from a number on the page back to the element in the filed report. */
 export function Trace(props: {
@@ -61,7 +61,7 @@ function Steps({ e, onSelect }: { e: Explanation; onSelect: (item: string) => vo
           </li>
         ) : (
           <li>
-            <h3>Tagged in the report as</h3>
+            <h3>{e.filing.known_basis === 'registered' ? 'Registered as' : 'Tagged in the report as'}</h3>
             <p className="concept">{e.source.concept}</p>
             {e.source.note && <p>{e.source.note}.</p>}
             <ul className="facts">
@@ -80,13 +80,21 @@ function Steps({ e, onSelect }: { e: Explanation; onSelect: (item: string) => vo
           </li>
         )}
         <li>
-          <h3>Filed in the {fiscalYear(e.filing.period_end)} annual report</h3>
+          <h3>
+            Filed in the {fiscalYear(e.filing.period_end)} accounts of the {e.filing.scope}
+          </h3>
           <p>
-            {e.filing.known_basis === 'published'
-              ? `Published ${date(e.filing.known_on)}.`
-              : `Indexed ${date(e.filing.known_on)}. The source gives no publication date, so it was public earlier.`}
+            {knownOn(e.filing)}, {e.filing.source}.{' '}
+            {e.filing.known_basis === 'indexed' && 'The source gives no publication date, so it was public earlier.'}
+            {e.filing.known_basis === 'registered' &&
+              'The register gives no exact date, so the end of that year counts.'}
           </p>
-          <p>
+          <p className="links">
+            {!e.filing.viewer_url && e.filing.report_url && (
+              <a href={e.filing.report_url} target="_blank" rel="noreferrer">
+                Filed report (PDF)
+              </a>
+            )}
             {e.filing.json_url && <a href={e.filing.json_url}>Machine-readable copy</a>}
             {e.filing.raw_hash && <span className="hash">SHA-256 {e.filing.raw_hash.slice(0, 12)}</span>}
           </p>

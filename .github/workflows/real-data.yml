@@ -18,7 +18,7 @@ concurrency:
 jobs:
   esef:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,21 +27,17 @@ jobs:
         with:
           shared-key: release
       - run: cargo build --release --locked
-      - name: Read 300 reports
-        run: target/release/nordfilings sync --year 2024 --limit 300
+      - name: Read 125 reports # the index needs several seconds per report and often drops connections
+        run: |
+          for country in SE NO DK FI IS; do
+            for attempt in 1 2 3 4 5; do
+              target/release/nordfilings sync --year 2024 --country $country --limit 25 && break
+              [ $attempt = 5 ] && echo "::warning::Some reports of $country could not be downloaded"
+              sleep 20
+            done
+          done
+          target/release/nordfilings quality --json | jq -e '.checked >= 50'
       - name: Data quality
         run: target/release/nordfilings quality | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tags the rules do not use
         run: target/release/nordfilings unmapped --limit 60
-      - name: Inspect
-        if: always()
-        run: |
-          curl -s 'https://filings.xbrl.org/api/filings?page%5Bsize%5D=1&include=entity' | head -c 3000; echo
-          sqlite3 data/nordfilings.db "select f.known_basis, c.country, count(*), sum(raw_hash is not null), sum(currency is not null) from filing f join company c on c.id=company_id group by 1,2"
-          sqlite3 data/nordfilings.db "select f.id, c.name, f.json_url from filing f join company c on c.id=company_id where raw_hash is not null and currency is null limit 20"
-          target/release/nordfilings quality --json | jq -c '.failures[] | [.company.name,.company.country,.period_end,.id,.difference,.tolerance,.hint]'
-          target/release/nordfilings quality --json | jq -c '.coverage[] | [.item,.filings]'
-          sqlite3 data/nordfilings.db "select f.viewer_url, x.id, x.concept, x.value, x.decimals, x.unit from fact x join filing f on f.id=x.filing_id where x.concept like '%:Revenue' limit 12"
-          sqlite3 data/nordfilings.db "select decimals, count(*) from fact group by 1"
-          sqlite3 data/nordfilings.db "select julianday(known_on)-julianday(period_end) as d, known_basis, count(*) from filing group by cast(d/30 as int),2"
-          du -sh data; ls -la data

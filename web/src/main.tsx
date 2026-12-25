@@ -34,8 +34,10 @@ function App() {
         </Routes>
       </main>
       <footer>
-        Built from public filings on <a href="https://filings.xbrl.org">filings.xbrl.org</a>. For research and
-        education. Not investment advice, and not suitable for regulatory reporting.
+        Built from public filings on <a href="https://filings.xbrl.org">filings.xbrl.org</a>, from{' '}
+        <a href="https://bolagsverket.se">Bolagsverket</a>, and in the{' '}
+        <a href="https://www.brreg.no">Brønnøysund registers</a>, which publish under the{' '}
+        <a href="https://data.norge.no/nlod/no">Norwegian Licence for Open Government Data</a>. For research and education. Not investment advice, and not suitable for regulatory reporting.
       </footer>
     </>
   )

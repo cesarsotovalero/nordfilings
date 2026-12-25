@@ -1,7 +1,7 @@
 import { useDeferredValue } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { type CompanyPage, query, useApi } from './api'
-import { COUNTRIES, fiscalYear, millions } from './format'
+import { COUNTRIES, SCALES, fiscalYear, scaled } from './format'
 
 const PAGE = 50
 
@@ -30,10 +30,10 @@ export function Companies() {
 
   return (
     <>
-      <h1>Annual accounts of listed Nordic companies, with every number traced to the filed report</h1>
+      <h1>Annual accounts of Nordic companies, with every number traced to the filed report</h1>
       <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}>
         <label>
-          Company or LEI
+          Company name, LEI or organisation number
           <input type="search" value={q} onChange={(e) => change('q', e.target.value)} />
         </label>
         <label>
@@ -53,7 +53,7 @@ export function Companies() {
         <p>
           {q || country
             ? 'No company matches. Try part of the name, or all countries.'
-            : 'The store is empty. Run "nordfilings sync" to download annual reports.'}
+            : 'The store is empty. Fill it with "nordfilings sync", "sync-norway" or "sync-sweden".'}
         </p>
       )}
       {data && data.total > 0 && (
@@ -67,7 +67,7 @@ export function Companies() {
                   <th scope="col">Latest year</th>
                   <th scope="col">Currency</th>
                   <th scope="col" className="number">Revenue, millions</th>
-                  <th scope="col" className="number">EBITDA margin</th>
+                  <th scope="col" className="number">Operating margin</th>
                   <th scope="col">Checks</th>
                 </tr>
               </thead>
@@ -80,10 +80,10 @@ export function Companies() {
                     <td>{COUNTRIES[c.country] ?? c.country}</td>
                     <td>{c.period_end && fiscalYear(c.period_end)}</td>
                     <td>{c.currency}</td>
-                    <td className="number">{c.revenue && millions(c.revenue)}</td>
+                    <td className="number">{c.revenue && scaled(c.revenue, SCALES.medium)}</td>
                     <td className="number">
-                      {c.ebitda && Number(c.revenue) > 0
-                        ? `${((100 * Number(c.ebitda)) / Number(c.revenue)).toFixed(1).replace('-', '−')}%`
+                      {c.operating_profit && Number(c.revenue) > 0
+                        ? `${((100 * Number(c.operating_profit)) / Number(c.revenue)).toFixed(1).replace('-', '−')}%`
                         : ''}
                     </td>
                     <td>

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import type { ItemRow, Statements } from './api'
-import { fiscalYear, millions } from './format'
+import { type Scale, fiscalYear, scaled } from './format'
 
 const HEIGHT = 72
 const SLOT = 34
 const BAR = 22
 
 /** One small column chart. The statement table below it holds the same numbers. */
-export function Columns({ row, periods, digits }: { row: ItemRow; periods: Statements['periods']; digits: 0 | 1 }) {
+export function Columns({ row, periods, scale }: { row: ItemRow; periods: Statements['periods']; scale: Scale }) {
   const [hover, setHover] = useState<number | null>(null)
   // One currency per chart: years in another currency are not comparable.
   const currency = periods[0]!.currency
@@ -28,7 +28,7 @@ export function Columns({ row, periods, digits }: { row: ItemRow; periods: State
       <figcaption>
         {row.label}
         <strong>
-          {millions(shown.amount, digits)} <small>m {currency}, {fiscalYear(shown.end)}</small>
+          {scaled(shown.amount, scale)} <small>{scale.short} {currency}, {fiscalYear(shown.end)}</small>
         </strong>
       </figcaption>
       <svg viewBox={`0 0 ${points.length * SLOT} ${HEIGHT + 1}`} width={points.length * SLOT} height={HEIGHT + 1} aria-hidden="true">

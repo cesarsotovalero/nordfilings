@@ -1,6 +1,7 @@
 //! Turns the facts of one filing into canonical values and checks them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 
 use jiff::civil::Date;
 use rust_decimal::Decimal;
@@ -10,8 +11,9 @@ use crate::mapping::{Item, Mapping, PeriodKind, Term, UnitKind};
 use crate::oim::Fact;
 
 /// A fiscal year is 52 or 53 weeks or 12 months.
-/// shortcut: longer or shorter transition years are left out, add them when a user needs one.
-const YEAR_DAYS: std::ops::RangeInclusive<i32> = 350..=380;
+const YEAR_DAYS: RangeInclusive<i32> = 350..=380;
+/// A company that moves its year end files one longer or shorter period, up to 18 months.
+const TRANSITION_DAYS: RangeInclusive<i32> = 28..=560;
 /// A duration counts as a reported year only if it carries this many mapped items.
 const MIN_ITEMS: usize = 3;
 
@@ -68,7 +70,11 @@ pub fn normalise(facts: &[Fact], mapping: &Mapping) -> Normalised {
     };
     let book = Book::new(facts, mapping, &currency);
     let mut out = Normalised::default();
-    for (end, start) in fiscal_years(facts, mapping) {
+    let years = fiscal_years(facts, mapping);
+    if years.is_empty() {
+        return out;
+    }
+    for (end, start) in years {
         let mut year = Year {
             book: &book,
             start,
@@ -112,25 +118,51 @@ fn mapped_concepts(mapping: &Mapping) -> HashMap<&str, &Item> {
         .collect()
 }
 
-/// The years a filing reports, as end date to start date.
+/// The years a filing reports, as end date to start date. None if it is an interim report.
 fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
     let mapped = mapped_concepts(mapping);
     let mut items: BTreeMap<(Date, Date), BTreeSet<&str>> = BTreeMap::new();
     for fact in facts {
-        if let (Some(start), Some(item)) = (fact.start, mapped.get(fact.concept.as_str()))
-            && YEAR_DAYS.contains(&(days_between(start, fact.end) + 1))
-        {
+        if let (Some(start), Some(item)) = (fact.start, mapped.get(fact.concept.as_str())) {
             items.entry((fact.end, start)).or_default().insert(&item.id);
         }
     }
-    let mut years: BTreeMap<Date, (Date, usize)> = BTreeMap::new();
-    for ((end, start), found) in items {
-        let n = found.len();
-        if n >= MIN_ITEMS && years.get(&end).is_none_or(|&(_, best)| n > best) {
-            years.insert(end, (start, n));
+    items.retain(|_, found| found.len() >= MIN_ITEMS);
+    // Of several periods with the same end, the one with the most items is the reported one.
+    let pick = |lengths: &RangeInclusive<i32>, only_end: Option<Date>| {
+        let mut years: BTreeMap<Date, (Date, usize)> = BTreeMap::new();
+        for (&(end, start), found) in &items {
+            let fits = lengths.contains(&(days_between(start, end) + 1)) && only_end.is_none_or(|e| e == end);
+            if fits && years.get(&end).is_none_or(|&(_, most)| found.len() > most) {
+                years.insert(end, (start, found.len()));
+            }
         }
+        years.into_iter().map(|(end, (start, _))| (end, start))
+    };
+    let mut years: BTreeMap<Date, Date> = pick(&YEAR_DAYS, None).collect();
+    // Quarters also appear in annual reports, so another length counts only for the final period.
+    if let Some(&(last, _)) = items.keys().next_back()
+        && !years.contains_key(&last)
+    {
+        // An interim report compares with the same months of the year before, an annual report with a full year.
+        let days = |start, end| days_between(start, end) + 1;
+        let interim = items.keys().filter(|&&(end, _)| end == last).any(|&(_, start)| {
+            items.keys().any(|&(e, s)| {
+                YEAR_DAYS.contains(&days_between(e, last)) && (days(s, e) - days(start, last)).abs() <= 7
+            })
+        });
+        if interim {
+            return BTreeMap::new();
+        }
+        years.extend(pick(&TRANSITION_DAYS, Some(last)));
     }
-    years.into_iter().map(|(end, (start, _))| (end, start)).collect()
+    // The year before can have another length too, such as the first year of a company.
+    if let Some((_, start)) = years.first_key_value()
+        && let Ok(before) = start.yesterday()
+    {
+        years.extend(pick(&TRANSITION_DAYS, Some(before)));
+    }
+    years
 }
 
 fn days_between(start: Date, end: Date) -> i32 {
@@ -273,24 +305,39 @@ fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: Date) ->
     results
 }
 
-/// Returns `None` when the filing does not report every item of the identity.
+/// Returns `None` when the filing does not report every item the identity needs.
 fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: Date) -> Option<CheckResult> {
     let (mut difference, mut tolerance) = (Decimal::ZERO, Decimal::ZERO);
     let mut parts = Vec::new();
     for term in terms {
-        let value = values.get(&term.item)?;
+        let value = match values.get(&term.item) {
+            None if term.optional => continue,
+            value => value?,
+        };
         let part = value.amount? * term.weight;
         difference += part;
         tolerance += value.margin * term.weight.abs();
-        parts.push((term.item.as_str(), part));
+        parts.push((term, part));
     }
     let passed = difference.abs() <= tolerance;
     // Flipping the sign of one term changes the sum by twice that term.
     let flipped = parts
         .iter()
         .find(|(_, part)| !part.is_zero() && (difference - Decimal::TWO * part).abs() <= tolerance);
-    let hint = match flipped {
-        Some((item, _)) if !passed => Some(format!("{item} looks like it was filed with the wrong sign")),
+    // A zero can stand for a total the filer left out, if a positive amount would close the gap.
+    let zero = parts
+        .iter()
+        .find(|(term, part)| part.is_zero() && (difference * term.weight).is_sign_negative());
+    let hint = match (flipped, zero) {
+        _ if passed => None,
+        (Some((term, _)), _) => Some(format!(
+            "{} looks like it was filed with the wrong sign",
+            term.item
+        )),
+        (None, Some((term, _))) => Some(format!(
+            "the filing gives zero for {}, which may mean it was left out",
+            term.item
+        )),
         _ => None,
     };
     Some(CheckResult {
@@ -299,7 +346,7 @@ fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: 
         passed,
         difference,
         tolerance,
-        items: terms.iter().map(|t| t.item.clone()).collect(),
+        items: parts.iter().map(|(t, _)| t.item.clone()).collect(),
         hint,
     })
 }
@@ -314,8 +361,11 @@ mod tests {
 
     /// A fact for calendar year 2023, in millions of SEK with no decimals.
     fn fact(local: &str, millions: i64) -> Fact {
-        let concept = format!("ifrs-full:{local}");
-        let mapping = Mapping::ifrs();
+        let concept = match local.contains(':') {
+            true => local.to_owned(),
+            false => format!("ifrs-full:{local}"),
+        };
+        let mapping = Mapping::bundled();
         let instant = mapping
             .items
             .iter()
@@ -351,7 +401,7 @@ mod tests {
 
     #[test]
     fn maps_tagged_items_and_computes_ebitda() {
-        let n = normalise(&base(), &Mapping::ifrs());
+        let n = normalise(&base(), &Mapping::bundled());
         assert_eq!(n.currency.as_deref(), Some("SEK"));
         assert_eq!(amount(&n, "revenue"), millions(1000));
         assert_eq!(amount(&n, "ebitda"), millions(200));
@@ -365,9 +415,9 @@ mod tests {
         let mut facts = base();
         facts.push(fact("CashAndCashEquivalents", 30));
         facts.push(fact("LongtermBorrowings", 200));
-        assert_eq!(amount(&normalise(&facts, &Mapping::ifrs()), "net_debt"), None);
+        assert_eq!(amount(&normalise(&facts, &Mapping::bundled()), "net_debt"), None);
         facts.push(fact("ShorttermBorrowings", 40));
-        let n = normalise(&facts, &Mapping::ifrs());
+        let n = normalise(&facts, &Mapping::bundled());
         assert_eq!(amount(&n, "net_debt"), millions(210));
         let net_debt = n.values.iter().find(|v| v.item == "net_debt").unwrap();
         assert!(matches!(&net_debt.origin, Origin::Formula { absent, .. }
@@ -379,7 +429,7 @@ mod tests {
         let check = |gross: i64| {
             let mut facts = base();
             facts[2] = fact("GrossProfit", gross);
-            let n = normalise(&facts, &Mapping::ifrs());
+            let n = normalise(&facts, &Mapping::bundled());
             n.checks.into_iter().find(|c| c.check == "gross_profit").unwrap()
         };
         assert!(check(400).passed);
@@ -393,10 +443,45 @@ mod tests {
     fn suggests_a_sign_error() {
         let mut facts = base();
         facts[1] = fact("CostOfSales", -600);
-        let n = normalise(&facts, &Mapping::ifrs());
+        let n = normalise(&facts, &Mapping::bundled());
         let check = n.checks.iter().find(|c| c.check == "gross_profit").unwrap();
         assert!(!check.passed);
         assert!(check.hint.as_deref().unwrap().starts_with("cost_of_sales"));
+    }
+
+    #[test]
+    fn points_at_a_total_that_was_left_out() {
+        let mut facts = base();
+        facts[1] = fact("CostOfSales", 0);
+        let n = normalise(&facts, &Mapping::bundled());
+        let check = n.checks.iter().find(|c| c.check == "gross_profit").unwrap();
+        assert!(check.hint.as_deref().unwrap().contains("zero for cost_of_sales"));
+    }
+
+    #[test]
+    fn a_check_counts_a_heading_as_zero_only_where_the_rule_says_so() {
+        let mut facts = vec![
+            fact("se-gen-base:Nettoomsattning", 90),
+            fact("se-gen-base:Rorelseresultat", 10),
+            fact("se-gen-base:AretsResultat", 8),
+            fact("se-gen-base:Tillgangar", 100),
+            fact("se-gen-base:BundetEgetKapital", 60),
+            fact("se-gen-base:KortfristigaSkulder", 40),
+        ];
+        let split = |facts: &[Fact]| {
+            let checks = normalise(facts, &Mapping::bundled()).checks;
+            checks.into_iter().find(|c| c.check == "liability_split")
+        };
+        let check = split(&facts).unwrap();
+        assert!(check.passed);
+        assert_eq!(
+            check.items,
+            ["total_assets", "restricted_equity", "current_liabilities"]
+        );
+        facts[5] = fact("se-gen-base:KortfristigaSkulder", 20);
+        assert!(!split(&facts).unwrap().passed);
+        facts.remove(4);
+        assert!(split(&facts).is_none(), "other reports must tag every heading");
     }
 
     #[test]
@@ -407,14 +492,72 @@ mod tests {
         precise.value = Decimal::from(1_000_400_000);
         precise.decimals = Some(-5);
         facts.push(precise.clone());
-        let n = normalise(&facts, &Mapping::ifrs());
+        let n = normalise(&facts, &Mapping::bundled());
         assert_eq!(amount(&n, "revenue"), Some(Decimal::from(1_000_400_000)));
 
         facts.last_mut().unwrap().value = Decimal::from(1_300_000_000);
-        let n = normalise(&facts, &Mapping::ifrs());
+        let n = normalise(&facts, &Mapping::bundled());
         let revenue = n.values.iter().find(|v| v.item == "revenue").unwrap();
         assert_eq!(revenue.amount, None);
         assert!(!n.checks.iter().any(|c| c.check == "gross_profit"));
+    }
+
+    #[test]
+    fn accepts_a_transition_year_but_not_a_quarter_next_to_a_full_year() {
+        let mut short = base();
+        for f in short.iter_mut().filter(|f| f.start.is_some()) {
+            f.start = Some(date("2023-04-01"));
+        }
+        let n = normalise(&short, &Mapping::bundled());
+        assert_eq!(amount(&n, "revenue"), millions(1000));
+        assert_eq!(n.values[0].start, Some(date("2023-04-01")));
+
+        let mut both = base();
+        both.extend(base().into_iter().map(|mut f| {
+            f.id.push_str("-q4");
+            f.start = f.start.map(|_| date("2023-10-01"));
+            f.value /= Decimal::from(4);
+            f
+        }));
+        let n = normalise(&both, &Mapping::bundled());
+        assert_eq!(amount(&n, "revenue"), millions(1000));
+    }
+
+    /// The base facts, moved to another period.
+    fn period(from: &str, to: &str) -> Vec<Fact> {
+        let mut facts = base();
+        for f in &mut facts {
+            f.id = format!("{}-{from}", f.id);
+            f.start = f.start.map(|_| date(from));
+            f.end = date(to);
+        }
+        facts
+    }
+
+    #[test]
+    fn a_long_first_year_is_kept_next_to_a_full_year() {
+        let mut facts = period("2024-07-01", "2025-06-30");
+        facts.extend(period("2023-02-16", "2024-06-30"));
+        facts.extend(period("2023-02-16", "2023-06-30"));
+        let n = normalise(&facts, &Mapping::bundled());
+        let years: BTreeSet<_> = n.values.iter().map(|v| (v.start.unwrap(), v.end)).collect();
+        let expected = [("2023-02-16", "2024-06-30"), ("2024-07-01", "2025-06-30")];
+        assert_eq!(years, expected.map(|(from, to)| (date(from), date(to))).into());
+    }
+
+    #[test]
+    fn an_interim_report_gives_no_values() {
+        let mut facts = period("2024-01-01", "2024-06-30");
+        facts.extend(period("2023-01-01", "2023-12-31"));
+        let n = normalise(&facts, &Mapping::bundled());
+        assert!(
+            n.values.iter().any(|v| v.end == date("2024-06-30")),
+            "a short year after a full one"
+        );
+
+        facts.extend(period("2023-01-01", "2023-06-30"));
+        let n = normalise(&facts, &Mapping::bundled());
+        assert!(n.values.is_empty() && n.currency.is_none());
     }
 
     #[test]
@@ -427,7 +570,7 @@ mod tests {
         euro.id = "id-eur".into();
         euro.unit = "iso4217:EUR".into();
         facts.push(euro);
-        let n = normalise(&facts, &Mapping::ifrs());
+        let n = normalise(&facts, &Mapping::bundled());
         assert_eq!(amount(&n, "net_profit"), None);
         assert_eq!(amount(&n, "revenue"), millions(1000));
         assert!(n.values.iter().all(|v| v.end == date("2023-12-31")));

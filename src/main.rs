@@ -9,13 +9,13 @@ use jiff::civil::Date;
 use rust_decimal::Decimal;
 use tracing_subscriber::EnvFilter;
 
-use nordfilings::esef::{BASE_URL, Client};
-use nordfilings::ingest::{Scope, rebuild, sync};
+use nordfilings::http::Http;
+use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway, sync_sweden};
 use nordfilings::lake::Lake;
 use nordfilings::mapping::Mapping;
-use nordfilings::query::{Explanation, Quality, Source, Statements};
+use nordfilings::query::{Explanation, Period, Quality, Source, Statements};
 use nordfilings::store::Store;
-use nordfilings::{api, mcp};
+use nordfilings::{api, esef, mcp, norway};
 
 /// Nordic company financial statements, normalised and traceable to the filed fact.
 #[derive(Parser)]
@@ -30,8 +30,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Download annual reports and add them to the store. Only new reports are fetched.
+    /// Download the annual reports of listed companies. Only new reports are fetched.
     Sync(SyncArgs),
+    /// Download the accounts of Norwegian companies, private ones included.
+    SyncNorway(SyncNorwayArgs),
+    /// Read the annual reports of Swedish limited companies from files you downloaded.
+    ///
+    /// Get the weekly files at https://vardefulla-datamangder.bolagsverket.se/arsredovisningar/
+    SyncSweden {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
     /// Find companies by name or LEI.
     Search {
         text: String,
@@ -102,11 +111,41 @@ struct SyncArgs {
     /// Stop after this many reports.
     #[arg(long)]
     limit: Option<usize>,
+    #[command(flatten)]
+    agent: Agent,
+    #[arg(long, default_value = esef::BASE_URL, hide = true)]
+    base_url: String,
+}
+
+#[derive(Args)]
+#[command(group = clap::ArgGroup::new("which").required(true).multiple(true))]
+struct SyncNorwayArgs {
+    /// Organisation numbers.
+    #[arg(group = "which")]
+    numbers: Vec<String>,
+    /// Companies whose name contains these words.
+    #[arg(long, group = "which", conflicts_with = "numbers")]
+    name: Option<String>,
+    /// Companies with at least this many employees.
+    #[arg(long, group = "which", conflicts_with = "numbers")]
+    min_employees: Option<u32>,
+    /// Companies in this industry, as a Norwegian code such as 62 or 62.100.
+    #[arg(long, group = "which", conflicts_with = "numbers")]
+    industry: Option<String>,
+    /// Stop after this many companies.
+    #[arg(long, default_value_t = 100)]
+    limit: usize,
+    #[command(flatten)]
+    agent: Agent,
+    #[arg(long, default_value = norway::BASE_URL, hide = true)]
+    base_url: String,
+}
+
+#[derive(Args)]
+struct Agent {
     /// Sent with every request. filings.xbrl.org asks heavy users to include a contact.
     #[arg(long, env = "NORDFILINGS_USER_AGENT", default_value = concat!("nordfilings/", env!("CARGO_PKG_VERSION")))]
     user_agent: String,
-    #[arg(long, default_value = BASE_URL, hide = true)]
-    base_url: String,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -128,7 +167,8 @@ async fn main() -> Result<()> {
         .init();
 
     let database = cli.data.join("nordfilings.db");
-    let mapping = Mapping::ifrs();
+    let lake = Lake::new(cli.data.join("lake"));
+    let mapping = Mapping::bundled();
     match cli.command {
         Command::Sync(args) => {
             let this_year = i32::from(ZonedDateTime::now().year());
@@ -141,16 +181,39 @@ async fn main() -> Result<()> {
                 company: args.company,
                 limit: args.limit,
             };
-            let client = Client::new(&args.base_url, &args.user_agent)?;
-            let lake = Lake::new(cli.data.join("lake"));
-            let summary = sync(&client, &lake, &mut Store::open(&database)?, &mapping, &scope).await?;
-            println!("{}", serde_json::to_string_pretty(&summary)?);
-            if !summary.failed.is_empty() {
-                bail!(
-                    "{} filings could not be read, see the log above",
-                    summary.failed.len()
-                );
+            let http = Http::new(&args.agent.user_agent)?;
+            let client = esef::Client {
+                http: &http,
+                base: args.base_url,
+            };
+            let mut store = Store::open(&database)?;
+            report(sync_esef(&client, &lake, &mut store, &mapping, &scope).await?)?;
+        }
+        Command::SyncNorway(args) => {
+            let http = Http::new(&args.agent.user_agent)?;
+            let client = norway::Client {
+                http: &http,
+                base: args.base_url,
+            };
+            let mut units = Vec::new();
+            for number in &args.numbers {
+                units.push(client.unit(number).await?);
             }
+            if units.is_empty() {
+                let filter = norway::Filter {
+                    name: args.name,
+                    min_employees: args.min_employees,
+                    industry: args.industry,
+                };
+                units = client.search(&filter, args.limit).await?;
+            }
+            tracing::info!(companies = units.len(), "reading accounts");
+            let mut store = Store::open(&database)?;
+            report(sync_norway(&client, &lake, &mut store, &mapping, units).await?)?;
+        }
+        Command::SyncSweden { files } => {
+            let mut store = Store::open(&database)?;
+            report(sync_sweden(&files, &lake, &mut store, &mapping)?)?;
         }
         Command::Search { text, country } => {
             let page = Store::open(&database)?.companies(&text, country.as_deref(), 50, 0)?;
@@ -236,12 +299,20 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-/// Millions with one decimal, or the plain number for amounts per share.
-fn short(amount: Decimal, per_share: bool) -> String {
+fn report(summary: Summary) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(&summary)?);
+    if !summary.failed.is_empty() {
+        bail!("{} could not be read, see the log above", summary.failed.len());
+    }
+    Ok(())
+}
+
+/// Units of `step` with one decimal, or the plain number for amounts per share.
+fn short(amount: Decimal, step: u32, per_share: bool) -> String {
     if per_share {
         return amount.round_dp(2).to_string();
     }
-    let text = (amount / Decimal::from(1_000_000)).round_dp(1).to_string();
+    let text = (amount / Decimal::from(step)).round_dp(1).to_string();
     let (sign, digits) = text.strip_prefix('-').map_or(("", text.as_str()), |d| ("-", d));
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "0"));
     let mut grouped = String::new();
@@ -258,18 +329,41 @@ fn print_table(s: &Statements) -> Result<()> {
     let mut out = io::stdout().lock();
     writeln!(
         out,
-        "{} ({}), LEI {}",
+        "{} ({}), {}",
         s.company.name, s.company.country, s.company.id
     )?;
+    let small = s
+        .items
+        .iter()
+        .filter(|row| row.id == "revenue" || row.id == "total_assets")
+        .flat_map(|row| row.cells.iter().flatten().filter_map(|c| c.amount))
+        .all(|a| a < Decimal::from(100_000_000));
+    let (step, name) = if small {
+        (1_000, "Thousands")
+    } else {
+        (1_000_000, "Millions")
+    };
     writeln!(
         out,
-        "Millions, except per share. ! part of a failed check, * restated, ? contradicting facts\n"
+        "{name}, except per share. ! part of a failed check, * restated, ? contradicting facts\n"
     )?;
     write!(out, "{:42}", "")?;
     for p in &s.periods {
         write!(out, "{:>16}", format!("{} {}", p.end, p.currency))?;
     }
     writeln!(out)?;
+    let months = |p: &Period| {
+        let days = p.start?.duration_until(p.end).as_hours() / 24 + 1;
+        Some((days as f64 / 30.44).round() as i64).filter(|&m| m != 12)
+    };
+    if s.periods.iter().any(|p| months(p).is_some()) {
+        write!(out, "{:42}", "")?;
+        for p in &s.periods {
+            let length = months(p).map_or_else(String::new, |m| format!("{m} months"));
+            write!(out, "{length:>16}")?;
+        }
+        writeln!(out)?;
+    }
     let mut statement = None;
     for row in &s.items {
         if statement
@@ -292,7 +386,7 @@ fn print_table(s: &Statements) -> Result<()> {
                     };
                     let amount = c
                         .amount
-                        .map_or("?".into(), |a| short(a, row.id.starts_with("eps_")));
+                        .map_or("?".into(), |a| short(a, step, row.id.starts_with("eps_")));
                     format!("{amount}{mark}")
                 }
             };

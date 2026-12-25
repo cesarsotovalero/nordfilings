@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
+  xmlns:ixt="http://www.xbrl.org/inlineXBRL/transformation/2010-04-20" xmlns:xbrli="http://www.xbrl.org/2003/instance"
+  xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:se-gen-base="http://www.taxonomier.se/se/fr/gen-base/2021-10-31"
+  xmlns:se-cd-base="http://www.taxonomier.se/se/fr/cd-base/2021-10-31">
+<head><title>Exempel AB - Årsredovisning</title></head>
+<body>
+<div style="display:none"><ix:header>
+<ix:references><link:schemaRef xlink:type="simple" xlink:href="http://xbrl.taxonomier.se/se/fr/gaap/k2/risbs/2021-10-31/se-k2-risbs-2021-10-31.xsd"/></ix:references>
+<ix:resources>
+  <xbrli:context id="period0"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">559000-0000</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context>
+  <xbrli:context id="period1"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">559000-0000</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate></xbrli:period></xbrli:context>
+  <xbrli:context id="balans0"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">559000-0000</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:instant>2025-12-31</xbrli:instant></xbrli:period></xbrli:context>
+  <xbrli:context id="balans1"><xbrli:entity><xbrli:identifier scheme="http://www.bolagsverket.se">559000-0000</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:instant>2024-12-31</xbrli:instant></xbrli:period></xbrli:context>
+  <xbrli:unit id="SEK"><xbrli:measure>iso4217:SEK</xbrli:measure></xbrli:unit>
+</ix:resources></ix:header></div>
+<h1>Årsredovisning för <ix:nonNumeric name="se-cd-base:ForetagetsNamn" contextRef="period0">Exempel AB</ix:nonNumeric></h1>
+<h2>Flerårsöversikt (tkr)</h2>
+<p>Nettoomsättning <ix:nonFraction name="se-gen-base:Nettoomsattning" contextRef="period0" unitRef="SEK" decimals="-3" scale="3" format="ixt:numspacecomma">1 235</ix:nonFraction> <ix:nonFraction name="se-gen-base:Nettoomsattning" contextRef="period1" unitRef="SEK" decimals="-3" scale="3" format="ixt:numspacecomma">800</ix:nonFraction></p>
+<h2>Resultaträkning</h2>
+<table>
+  <tr><th>Nettoomsättning</th><td><ix:nonFraction name="se-gen-base:Nettoomsattning" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">1 234 567</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:Nettoomsattning" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">800 000</ix:nonFraction></td></tr>
+  <tr><th>Rörelseintäkter</th><td><ix:nonFraction name="se-gen-base:RorelseintakterLagerforandringarMm" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">1 234 567</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:RorelseintakterLagerforandringarMm" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">800 000</ix:nonFraction></td></tr>
+  <tr><th>Övriga externa kostnader</th><td><ix:nonFraction name="se-gen-base:OvrigaExternaKostnader" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">1 010 567</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:OvrigaExternaKostnader" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">790 000</ix:nonFraction></td></tr>
+  <tr><th>Avskrivningar</th><td><ix:nonFraction name="se-gen-base:AvskrivningarNedskrivningarMateriellaImmateriellaAnlaggningstillgangar" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">24 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:AvskrivningarNedskrivningarMateriellaImmateriellaAnlaggningstillgangar" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">22 000</ix:nonFraction></td></tr>
+  <tr><th>Rörelsekostnader</th><td><ix:nonFraction name="se-gen-base:Rorelsekostnader" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">1 034 567</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:Rorelsekostnader" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">812 000</ix:nonFraction></td></tr>
+  <tr><th>Rörelseresultat</th><td><ix:nonFraction name="se-gen-base:Rorelseresultat" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">200 000</ix:nonFraction></td><td>−<ix:nonFraction name="se-gen-base:Rorelseresultat" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma" sign="-">12 000</ix:nonFraction></td></tr>
+  <tr><th>Resultat efter finansiella poster</th><td><ix:nonFraction name="se-gen-base:ResultatEfterFinansiellaPoster" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">200 000</ix:nonFraction></td><td>−<ix:nonFraction name="se-gen-base:ResultatEfterFinansiellaPoster" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma" sign="-">12 000</ix:nonFraction></td></tr>
+  <tr><th>Bokslutsdispositioner</th><td>−<ix:nonFraction name="se-gen-base:Bokslutsdispositioner" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma" sign="-">50 000</ix:nonFraction></td><td></td></tr>
+  <tr><th>Resultat före skatt</th><td><ix:nonFraction name="se-gen-base:ResultatForeSkatt" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">150 000</ix:nonFraction></td><td>−<ix:nonFraction name="se-gen-base:ResultatForeSkatt" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma" sign="-">12 000</ix:nonFraction></td></tr>
+  <tr><th>Skatt på årets resultat</th><td><ix:nonFraction name="se-gen-base:SkattAretsResultat" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">30 900</ix:nonFraction></td><td></td></tr>
+  <tr><th>Årets resultat</th><td><ix:nonFraction name="se-gen-base:AretsResultat" contextRef="period0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">119 100</ix:nonFraction></td><td>−<ix:nonFraction name="se-gen-base:AretsResultat" contextRef="period1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma" sign="-">12 000</ix:nonFraction></td></tr>
+</table>
+<h2>Balansräkning</h2>
+<table>
+  <tr><th>Anläggningstillgångar</th><td><ix:nonFraction name="se-gen-base:Anlaggningstillgangar" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">96 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:Anlaggningstillgangar" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">120 000</ix:nonFraction></td></tr>
+  <tr><th>Kassa och bank</th><td><ix:nonFraction name="se-gen-base:KassaBankExklRedovisningsmedel" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">303 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:KassaBankExklRedovisningsmedel" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">80 000</ix:nonFraction></td></tr>
+  <tr><th>Omsättningstillgångar</th><td><ix:nonFraction name="se-gen-base:Omsattningstillgangar" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">403 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:Omsattningstillgangar" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">80 000</ix:nonFraction></td></tr>
+  <tr><th>Summa tillgångar</th><td><ix:nonFraction name="se-gen-base:Tillgangar" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">499 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:Tillgangar" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">200 000</ix:nonFraction></td></tr>
+  <tr><th>Bundet eget kapital</th><td><ix:nonFraction name="se-gen-base:BundetEgetKapital" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">25 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:BundetEgetKapital" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">25 000</ix:nonFraction></td></tr>
+  <tr><th>Fritt eget kapital</th><td><ix:nonFraction name="se-gen-base:FrittEgetKapital" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">207 100</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:FrittEgetKapital" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">88 000</ix:nonFraction></td></tr>
+  <tr><th>Eget kapital</th><td><ix:nonFraction name="se-gen-base:EgetKapital" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">232 100</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:EgetKapital" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">113 000</ix:nonFraction></td></tr>
+  <tr><th>Obeskattade reserver</th><td><ix:nonFraction name="se-gen-base:ObeskattadeReserver" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">50 000</ix:nonFraction></td><td></td></tr>
+  <tr><th>Kortfristiga skulder</th><td><ix:nonFraction name="se-gen-base:KortfristigaSkulder" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">216 900</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:KortfristigaSkulder" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">87 000</ix:nonFraction></td></tr>
+  <tr><th>Summa eget kapital och skulder</th><td><ix:nonFraction name="se-gen-base:EgetKapitalSkulder" contextRef="balans0" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">499 000</ix:nonFraction></td><td><ix:nonFraction name="se-gen-base:EgetKapitalSkulder" contextRef="balans1" unitRef="SEK" decimals="0" scale="0" format="ixt:numspacecomma">200 000</ix:nonFraction></td></tr>
+</table>
+<h2>Koncernföretag</h2>
+<ix:tuple tupleID="d1" name="se-gaap-ext:InnehavAndelarKoncernforetagTuple"/>
+<p><ix:nonNumeric name="se-cd-base:ForetagetsNamn" contextRef="period0" tupleRef="d1" order="1.0">Dotterexempel AB</ix:nonNumeric></p>
+</body>
+</html>
