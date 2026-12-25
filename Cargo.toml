@@ -30,6 +30,7 @@ tower-http = { version = "0.7.1", features = ["fs", "compression-gzip", "trace"]
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 zstd = "0.14.6"
+roxmltree = "0.21.3"
 
 [dev-dependencies]
 tempfile = "3"
