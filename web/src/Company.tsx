@@ -1,7 +1,7 @@
 import { useParams, useSearchParams } from 'react-router'
 import { type Cell, type Filing, type ItemRow, type StatementId, type Statements, query, useApi } from './api'
 import { Columns } from './Columns'
-import { COUNTRIES, date, fiscalYear, millions, perShare } from './format'
+import { COUNTRIES, fiscalYear, idName, knownOn, millions, perShare, shortYear } from './format'
 import { Trace } from './Trace'
 
 const STATEMENTS: Record<StatementId, string> = {
@@ -9,7 +9,7 @@ const STATEMENTS: Record<StatementId, string> = {
   balance: 'Balance sheet',
   cash_flow: 'Cash flow',
 }
-const CHARTS = ['revenue', 'ebitda', 'net_profit', 'free_cash_flow']
+const CHARTS = ['revenue', 'ebitda', 'operating_profit', 'net_profit', 'free_cash_flow']
 
 export function CompanyPage() {
   const { id = '' } = useParams()
@@ -45,7 +45,8 @@ export function CompanyPage() {
       <div className="title">
         <h1>{data.company.name}</h1>
         <p>
-          {COUNTRIES[data.company.country] ?? data.company.country}, LEI {data.company.id}
+          {COUNTRIES[data.company.country] ?? data.company.country}, {idName(data.company.id)}.{' '}
+          {data.filings.at(-1)?.scope === 'company' ? 'Accounts of the company alone.' : 'Accounts of the group.'}
         </p>
       </div>
       <Timeline filings={data.filings} asOf={asOf} onChange={(day) => update({ as_of: day })} />
@@ -111,9 +112,7 @@ function Timeline({
               onChange={() => onChange(f === latest ? null : f.known_on)}
             />
             <strong>{fiscalYear(f.period_end)} report</strong>
-            <span>
-              {f.known_basis === 'published' ? 'Published' : 'Indexed'} {date(f.known_on)}
-            </span>
+            <span>{knownOn(f)}</span>
           </label>
         ))}
       </div>
@@ -158,42 +157,45 @@ function StatementTable({
                 <th key={p.end} scope="col" className="number">
                   {fiscalYear(p.end)}
                   {currencies.size > 1 && ` ${p.currency}`}
+                  {shortYear(p.start, p.end) && <small>{shortYear(p.start, p.end)}</small>}
                 </th>
               ))}
             </tr>
           </thead>
-          {(Object.keys(STATEMENTS) as StatementId[]).map((statement) => (
-            <tbody key={statement}>
-              <tr className="section">
-                <th colSpan={data.periods.length + 1} scope="rowgroup">
-                  {STATEMENTS[statement]}
-                </th>
-              </tr>
-              {data.items
-                .filter((row) => row.statement === statement)
-                .map((row) => (
-                  <tr key={row.id} className={row.computed ? 'computed' : undefined}>
-                    <th scope="row">{row.label}</th>
-                    {row.cells.map((cell, i) => {
-                      const end = data.periods[i]!.end
-                      return (
-                        <td key={end} className="number">
-                          {cell && (
-                            <NumberButton
-                              cell={cell}
-                              text={row.id.startsWith('eps_') ? perShare(cell.amount) : millions(cell.amount, digits)}
-                              name={`${row.label}, ${fiscalYear(end)}`}
-                              selected={selected.item === row.id && selected.period === end}
-                              onClick={() => onSelect(row.id, end)}
-                            />
-                          )}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-            </tbody>
-          ))}
+          {(Object.keys(STATEMENTS) as StatementId[])
+            .filter((statement) => data.items.some((row) => row.statement === statement))
+            .map((statement) => (
+              <tbody key={statement}>
+                <tr className="section">
+                  <th colSpan={data.periods.length + 1} scope="rowgroup">
+                    {STATEMENTS[statement]}
+                  </th>
+                </tr>
+                {data.items
+                  .filter((row) => row.statement === statement)
+                  .map((row) => (
+                    <tr key={row.id} className={row.computed ? 'computed' : undefined}>
+                      <th scope="row">{row.label}</th>
+                      {row.cells.map((cell, i) => {
+                        const end = data.periods[i]!.end
+                        return (
+                          <td key={end} className="number">
+                            {cell && (
+                              <NumberButton
+                                cell={cell}
+                                text={row.id.startsWith('eps_') ? perShare(cell.amount) : millions(cell.amount, digits)}
+                                name={`${row.label}, ${fiscalYear(end)}`}
+                                selected={selected.item === row.id && selected.period === end}
+                                onClick={() => onSelect(row.id, end)}
+                              />
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+              </tbody>
+            ))}
         </table>
       </div>
     </div>

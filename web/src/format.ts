@@ -45,6 +45,22 @@ export const date = (iso: string) => day.format(new Date(iso))
 /** A calendar year is just the year. Any other fiscal year also needs its closing month. */
 export const fiscalYear = (iso: string) => (iso.slice(5, 7) === '12' ? iso.slice(0, 4) : month.format(new Date(iso)))
 
+/** "9 months" for a period that is not a full year, otherwise nothing. */
+export function shortYear(start: string | null, end: string): string | null {
+  if (!start) return null
+  const months = Math.round((Date.parse(end) - Date.parse(start)) / 864e5 / 30.44)
+  return months === 12 ? null : `${months} months`
+}
+
+/** The register number behind an id: a LEI, or "NO-" and a Norwegian organisation number. */
+export const idName = (id: string) => (id.startsWith('NO-') ? `organisation number ${id.slice(3)}` : `LEI ${id}`)
+
+/** How a filing's date is known. */
+export function knownOn(f: { known_on: string; known_basis: string }): string {
+  if (f.known_basis === 'registered') return `Registered in ${f.known_on.slice(0, 4)}`
+  return `${f.known_basis === 'published' ? 'Published' : 'Indexed'} ${date(f.known_on)}`
+}
+
 export function share(part: number, whole: number): string {
   if (whole === 0) return 'n/a'
   // Never round a failure away: 99.96% is not 100%.

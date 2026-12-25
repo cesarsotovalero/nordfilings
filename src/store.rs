@@ -11,13 +11,12 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rust_decimal::Decimal;
 
-use crate::esef::Listing;
 use crate::normalise::Normalised;
 use crate::oim::Fact;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS company (
-    id TEXT PRIMARY KEY,              -- LEI
+    id TEXT PRIMARY KEY,              -- LEI, or 'NO-' and the organisation number
     name TEXT NOT NULL,
     country TEXT NOT NULL
 );
@@ -25,9 +24,10 @@ CREATE TABLE IF NOT EXISTS filing (
     id TEXT PRIMARY KEY,
     company_id TEXT NOT NULL REFERENCES company(id),
     source TEXT NOT NULL,
+    scope TEXT NOT NULL,              -- 'group' or 'company'
     period_end TEXT NOT NULL,
     known_on TEXT NOT NULL,           -- the day the numbers could first be read
-    known_basis TEXT NOT NULL,        -- 'published' by the source, or 'indexed' by filings.xbrl.org
+    known_basis TEXT NOT NULL,        -- 'published', 'indexed' or 'registered'
     json_url TEXT,
     viewer_url TEXT,
     report_url TEXT,
@@ -72,6 +72,28 @@ CREATE TABLE IF NOT EXISTS check_result (
 ) WITHOUT ROWID;
 ";
 
+/// A set of annual accounts as a source lists it, before its numbers are read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listing {
+    pub id: String,
+    /// LEI for ESEF filers, `NO-` and the organisation number for Norwegian companies.
+    pub company_id: String,
+    pub company: String,
+    pub country: String,
+    pub source: &'static str,
+    /// `group` for consolidated accounts, `company` for a single legal entity.
+    pub scope: &'static str,
+    pub period_end: Date,
+    /// The day the numbers could first be read, as far as the source tells.
+    pub known_on: Date,
+    /// How `known_on` was set: `published`, `indexed` or `registered`.
+    pub known_basis: &'static str,
+    pub json_url: Option<String>,
+    pub viewer_url: Option<String>,
+    pub report_url: Option<String>,
+    pub package_url: Option<String>,
+}
+
 pub struct Store {
     pub(crate) db: Connection,
 }
@@ -92,32 +114,31 @@ impl Store {
 
     /// Records the listing and returns the hash of the raw file, if it was already downloaded.
     pub fn register(&self, listing: &Listing) -> Result<Option<String>> {
-        // The index is sorted by period, so the latest name wins.
+        // Sources are read oldest year first, so the latest name wins.
         self.db.execute(
             "INSERT INTO company (id, name, country) VALUES (?1, ?2, ?3)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, country = excluded.country",
-            params![listing.lei, listing.company, listing.country],
+            params![listing.company_id, listing.company, listing.country],
         )?;
-        // A publication date before the end of the period is a mistake in the source.
-        let published = listing.published.filter(|p| *p > listing.period_end);
-        let (known_on, basis) = match published {
-            Some(day) => (day, "published"),
-            None => (listing.added, "indexed"),
-        };
+        // A filing keeps the earliest day on which it was known.
         self.db.execute(
-            "INSERT INTO filing (id, company_id, source, period_end, known_on, known_basis,
+            "INSERT INTO filing (id, company_id, source, scope, period_end, known_on, known_basis,
                                  json_url, viewer_url, report_url, package_url)
-             VALUES (?1, ?2, 'ESEF', ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT (id) DO UPDATE SET known_on = excluded.known_on,
-                 known_basis = excluded.known_basis, json_url = excluded.json_url,
-                 viewer_url = excluded.viewer_url, report_url = excluded.report_url,
-                 package_url = excluded.package_url",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT (id) DO UPDATE SET
+                 known_basis = CASE WHEN excluded.known_on < known_on
+                               THEN excluded.known_basis ELSE known_basis END,
+                 known_on = MIN(known_on, excluded.known_on),
+                 json_url = excluded.json_url, viewer_url = excluded.viewer_url,
+                 report_url = excluded.report_url, package_url = excluded.package_url",
             params![
                 listing.id,
-                listing.lei,
+                listing.company_id,
+                listing.source,
+                listing.scope,
                 listing.period_end,
-                known_on,
-                basis,
+                listing.known_on,
+                listing.known_basis,
                 listing.json_url,
                 listing.viewer_url,
                 listing.report_url,

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { exact, fiscalYear, millions, share, unitName } from './format'
+import { exact, fiscalYear, idName, knownOn, millions, share, shortYear, unitName } from './format'
 
 test('amounts', () => {
   expect(millions('1234500000')).toBe('1,235')
@@ -14,6 +14,13 @@ test('units and years', () => {
   expect(unitName('iso4217:EUR')).toBe('EUR')
   expect(fiscalYear('2023-12-31')).toBe('2023')
   expect(fiscalYear('2023-08-31')).toBe('Aug 2023')
+})
+
+test('periods and identifiers', () => {
+  expect(shortYear('2025-01-01', '2025-12-31')).toBe(null)
+  expect(shortYear('2025-01-01', '2025-09-30')).toBe('9 months')
+  expect(idName('NO-923609016')).toBe('organisation number 923609016')
+  expect(knownOn({ known_on: '2025-12-31', known_basis: 'registered' })).toBe('Registered in 2025')
 })
 
 test('a share never hides a failure', () => {

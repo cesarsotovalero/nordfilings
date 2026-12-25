@@ -1,4 +1,6 @@
-# Mapping from IFRS taxonomy concepts to the nordfilings chart of accounts.
+# Mapping from filed tags to the nordfilings chart of accounts.
+# `ifrs-full:` names come from the IFRS taxonomy, `brreg:` names are paths in the answers of the
+# Norwegian register of company accounts.
 #
 # This file is data, not code, so that a finance reader can review it. Bump
 # `version` on every change: each stored value records the version that produced it.
@@ -9,7 +11,7 @@
 # checks    Accounting identities. The weighted terms of a variant must sum to zero,
 #           within the rounding the filer declared. A check passes if any variant passes.
 
-version = "2026.12.1"
+version = "2026.12.2"
 
 # ---------------------------------------------------------------- Income statement
 
@@ -21,6 +23,8 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:Revenue" },
   { name = "ifrs-full:RevenueFromContractsWithCustomers", note = "Only revenue from contracts with customers is tagged" },
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.salgsinntekter" },
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.sumDriftsinntekter", note = "Total operating income, because sales are not reported on their own" },
 ]
 
 [[items]]
@@ -36,6 +40,26 @@ label = "Gross profit"
 statement = "income"
 period = "duration"
 concepts = [{ name = "ifrs-full:GrossProfit" }]
+
+[[items]]
+id = "operating_income"
+label = "Total operating income"
+statement = "income"
+period = "duration"
+concepts = [
+  { name = "ifrs-full:RevenueAndOperatingIncome" },
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.sumDriftsinntekter" },
+]
+
+[[items]]
+id = "operating_costs"
+label = "Operating costs"
+statement = "income"
+period = "duration"
+concepts = [
+  { name = "ifrs-full:OperatingExpense" },
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftskostnad.sumDriftskostnad" },
+]
 
 [[items]]
 id = "ebitda"
@@ -65,21 +89,30 @@ id = "operating_profit"
 label = "Operating profit (EBIT)"
 statement = "income"
 period = "duration"
-concepts = [{ name = "ifrs-full:ProfitLossFromOperatingActivities" }]
+concepts = [
+  { name = "ifrs-full:ProfitLossFromOperatingActivities" },
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftsresultat" },
+]
 
 [[items]]
 id = "profit_before_tax"
 label = "Profit before tax"
 statement = "income"
 period = "duration"
-concepts = [{ name = "ifrs-full:ProfitLossBeforeTax" }]
+concepts = [
+  { name = "ifrs-full:ProfitLossBeforeTax" },
+  { name = "brreg:resultatregnskapResultat.ordinaertResultatFoerSkattekostnad" },
+]
 
 [[items]]
 id = "income_tax"
 label = "Income tax"
 statement = "income"
 period = "duration"
-concepts = [{ name = "ifrs-full:IncomeTaxExpenseContinuingOperations" }]
+concepts = [
+  { name = "ifrs-full:IncomeTaxExpenseContinuingOperations" },
+  { name = "brreg:resultatregnskapResultat.ordinaertResultatSkattekostnad" },
+]
 
 [[items]]
 id = "discontinued_profit"
@@ -89,11 +122,22 @@ period = "duration"
 concepts = [{ name = "ifrs-full:ProfitLossFromDiscontinuedOperations" }]
 
 [[items]]
+id = "extraordinary_items"
+label = "Extraordinary items"
+statement = "income"
+period = "duration"
+note = "Only in the Norwegian register, for what a company reports outside its ordinary profit, such as discontinued operations."
+concepts = [{ name = "brreg:resultatregnskapResultat.ekstraordinaerePoster" }]
+
+[[items]]
 id = "net_profit"
 label = "Net profit"
 statement = "income"
 period = "duration"
-concepts = [{ name = "ifrs-full:ProfitLoss" }]
+concepts = [
+  { name = "ifrs-full:ProfitLoss" },
+  { name = "brreg:resultatregnskapResultat.aarsresultat" },
+]
 
 [[items]]
 id = "net_profit_owners"
@@ -132,14 +176,20 @@ id = "noncurrent_assets"
 label = "Non-current assets"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:NoncurrentAssets" }]
+concepts = [
+  { name = "ifrs-full:NoncurrentAssets" },
+  { name = "brreg:eiendeler.anleggsmidler.sumAnleggsmidler" },
+]
 
 [[items]]
 id = "inventories"
 label = "Inventories"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:Inventories" }]
+concepts = [
+  { name = "ifrs-full:Inventories" },
+  { name = "brreg:eiendeler.sumVarer" },
+]
 
 [[items]]
 id = "trade_receivables"
@@ -156,14 +206,20 @@ id = "cash"
 label = "Cash and cash equivalents"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:CashAndCashEquivalents" }]
+concepts = [
+  { name = "ifrs-full:CashAndCashEquivalents" },
+  { name = "brreg:eiendeler.sumBankinnskuddOgKontanter", note = "Bank deposits and cash, which can include restricted deposits" },
+]
 
 [[items]]
 id = "current_assets"
 label = "Current assets"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:CurrentAssets" }]
+concepts = [
+  { name = "ifrs-full:CurrentAssets" },
+  { name = "brreg:eiendeler.omloepsmidler.sumOmloepsmidler" },
+]
 
 [[items]]
 id = "held_for_sale_assets"
@@ -177,7 +233,10 @@ id = "total_assets"
 label = "Total assets"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:Assets" }]
+concepts = [
+  { name = "ifrs-full:Assets" },
+  { name = "brreg:eiendeler.sumEiendeler" },
+]
 
 [[items]]
 id = "equity_owners"
@@ -198,7 +257,10 @@ id = "total_equity"
 label = "Total equity"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:Equity" }]
+concepts = [
+  { name = "ifrs-full:Equity" },
+  { name = "brreg:egenkapitalGjeld.egenkapital.sumEgenkapital" },
+]
 
 [[items]]
 id = "borrowings_noncurrent"
@@ -222,7 +284,10 @@ id = "noncurrent_liabilities"
 label = "Non-current liabilities"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:NoncurrentLiabilities" }]
+concepts = [
+  { name = "ifrs-full:NoncurrentLiabilities" },
+  { name = "brreg:egenkapitalGjeld.gjeldOversikt.langsiktigGjeld.sumLangsiktigGjeld" },
+]
 
 [[items]]
 id = "borrowings_current"
@@ -257,7 +322,10 @@ id = "current_liabilities"
 label = "Current liabilities"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:CurrentLiabilities" }]
+concepts = [
+  { name = "ifrs-full:CurrentLiabilities" },
+  { name = "brreg:egenkapitalGjeld.gjeldOversikt.kortsiktigGjeld.sumKortsiktigGjeld" },
+]
 
 [[items]]
 id = "held_for_sale_liabilities"
@@ -271,14 +339,20 @@ id = "total_liabilities"
 label = "Total liabilities"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:Liabilities" }]
+concepts = [
+  { name = "ifrs-full:Liabilities" },
+  { name = "brreg:egenkapitalGjeld.gjeldOversikt.sumGjeld" },
+]
 
 [[items]]
 id = "equity_and_liabilities"
 label = "Total equity and liabilities"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:EquityAndLiabilities" }]
+concepts = [
+  { name = "ifrs-full:EquityAndLiabilities" },
+  { name = "brreg:egenkapitalGjeld.sumEgenkapitalGjeld" },
+]
 
 [[items]]
 id = "net_debt"
@@ -437,11 +511,19 @@ variants = [
 ]
 
 [[checks]]
+id = "operating_bridge"
+label = "Operating profit equals total operating income less operating costs"
+variants = [
+  [{ item = "operating_profit", weight = 1 }, { item = "operating_income", weight = -1 }, { item = "operating_costs", weight = 1 }],
+]
+
+[[checks]]
 id = "tax_bridge"
 label = "Net profit equals profit before tax less income tax"
 variants = [
   [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }],
   [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "discontinued_profit", weight = -1 }],
+  [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "extraordinary_items", weight = -1 }],
 ]
 
 [[checks]]

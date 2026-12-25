@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Annual accounts of listed Nordic companies, with every number traced to the filed report.
+  Annual accounts of Nordic companies, with every number traced to the filed report.
 </p>
 
 <p align="center">
@@ -14,18 +14,35 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1f5c99" alt="MIT licence"></a>
 </p>
 
-Listed companies in Sweden, Norway, Denmark, Finland and Iceland file their annual accounts as tagged data. The tags
-differ between companies, the numbers contain mistakes, and later reports change earlier years. nordfilings turns
-those filings into one set of statements you can check:
+Nordic companies publish their annual accounts, listed and private ones alike. The formats differ by country, the tags
+differ by company, the numbers contain mistakes, and later reports change earlier years. nordfilings turns those
+filings into one set of statements you can check. It covers listed companies in Sweden, Norway, Denmark, Finland and
+Iceland, and limited companies in Norway, private ones included.
 
 - **Traceable.** Every number links to the tagged element in the filed report, or to the formula and inputs behind it.
-- **Checked.** Eight accounting identities run on every report, within the rounding the filer declared. Failures are
+- **Checked.** Nine accounting identities run on every report, within the rounding the filer declared. Failures are
   shown, not hidden.
 - **Point in time.** Ask what was known on any day. Restated figures never leak into the past.
 - **Ready for people and assistants.** A web interface, a command line tool, an HTTP API and an
   [MCP](https://modelcontextprotocol.io) server give the same answers.
 
-<!-- results -->
+![Accounts of Equinor with the source of one number open](docs/images/company.png)
+
+## Results on real accounts
+
+All accounts that the Norwegian register served on 25 December 2026 for limited companies with 250 employees or more,
+2,653 accounts of 899 companies. 2,651 had enough numbers to check, and 2,510 of those (94.7%) pass every check.
+
+| Check | Accounts that pass | Share |
+| --- | ---: | ---: |
+| Total assets equal total equity and liabilities | 2,578 of 2,651 | 97.2% |
+| Total assets equal equity plus non-current and current liabilities | 2,313 of 2,367 | 97.7% |
+| Total assets equal non-current plus current assets | 2,635 of 2,636 | 99.9% |
+| Operating profit equals total operating income less operating costs | 2,634 of 2,642 | 99.7% |
+| Net profit equals profit before tax less income tax | 2,544 of 2,572 | 98.9% |
+
+Of the 141 that fail, 65 are only slightly further off than rounding allows, 45 have a zero where a total was probably
+left out, and 31 have another error. Repeat it with `sync-norway --min-employees 250 --limit 2000`, then `quality`.
 
 ## Quick start
 
@@ -34,12 +51,13 @@ You need [Rust](https://rustup.rs) 1.100 and [Node.js](https://nodejs.org) 24.
 ```sh
 git clone https://github.com/cesarsotovalero/nordfilings && cd nordfilings
 (cd web && npm ci && npm run build)
-cargo run --release -- sync --country SE --year 2024 --limit 50
+cargo run --release -- sync-norway --min-employees 1000          # large Norwegian companies, takes seconds
+cargo run --release -- sync --country SE --year 2024 --limit 50   # listed Swedish companies
 cargo run --release -- serve
 ```
 
-Open <http://127.0.0.1:8080>. Drop `--limit` and `--country` to load all five countries. `sync` fetches only reports
-it does not have yet, so you can stop it and run it again.
+Open <http://127.0.0.1:8080>. Drop `--limit` and `--country` to load every listed company in the five countries. `sync`
+fetches only reports it does not have yet, so you can stop it and run it again.
 
 With Docker:
 
@@ -77,9 +95,10 @@ gets a flag on every number that is part of a failed check, and is told not to f
 
 ```mermaid
 flowchart LR
-    source["filings.xbrl.org"] --> lake[("Raw filings<br/>kept as downloaded")]
+    esef["Listed companies<br/>filings.xbrl.org"] --> lake[("Raw filings<br/>kept as downloaded")]
+    norway["Norwegian companies<br/>Brønnøysund registers"] --> lake
     lake --> facts["Tagged facts"]
-    rules["Versioned rules<br/>mappings/ifrs.toml"] --> values
+    rules["Versioned rules<br/>mappings/statements.toml"] --> values
     facts --> values["Canonical statements"]
     values --> checks["Accounting checks"]
     checks --> store[("Point-in-time store<br/>SQLite")]
@@ -89,7 +108,7 @@ flowchart LR
     store --> mcp["MCP server"]
 ```
 
-The rules are a [TOML file](mappings/ifrs.toml) that a finance reader can review. For each line, the first tag that a
+The rules are a [TOML file](mappings/statements.toml) that a finance reader can review. For each line, the first tag that a
 report uses wins. If a required input is missing, the line stays empty.
 
 | Read more | |
@@ -101,7 +120,8 @@ report uses wins. If a required input is missing, the line stays empty.
 
 ## Limits
 
-- Listed companies only. Private companies file with the national registers, which are the next step.
+- Private companies in Norway only. The registers of the other countries are the next step.
+- The Norwegian register publishes totals, so EBITDA, net debt and cash flow are empty for its companies.
 - Banks and insurers use different statements, so many of their lines are empty.
 - Tags that a company defines itself are stored but not mapped.
 

@@ -3,6 +3,13 @@
 | Source | What it gives | Terms |
 | --- | --- | --- |
 | [filings.xbrl.org](https://filings.xbrl.org/docs/about) | Annual reports of listed companies in ESEF, collected from the national archives and converted to xBRL-JSON | "At present, there are no restrictions on the ways that the data can be used." Checked on 25 December 2026 |
+| [Regnskapsregisteret](https://www.brreg.no/bruke-data-fra-bronnoysundregistrene/datasett-og-api/arsregnskapsdata/), Norway | Key figures from the accounts of Norwegian companies, private ones included, for the last three years | [Norwegian Licence for Open Government Data (NLOD)](https://data.norge.no/nlod/no). Checked on 25 December 2026 |
+| [Enhetsregisteret](https://www.brreg.no/bruke-data-fra-bronnoysundregistrene/datasett-og-api/data-om-virksomheter/), Norway | Names and organisation numbers, used to pick companies | NLOD |
+
+Contains data under the Norwegian Licence for Open Government Data (NLOD), distributed by the Brønnøysund Register
+Centre.
+
+## filings.xbrl.org
 
 The index is run by XBRL International as a free service. nordfilings reads the yearly index files, as its
 [API notes](https://filings.xbrl.org/docs/api) ask heavy users to do, downloads each report once, and runs four
@@ -12,11 +19,32 @@ downloads at a time. The notes also ask for a contact in the user agent:
 export NORDFILINGS_USER_AGENT="nordfilings (you@example.com)"
 ```
 
+## The Norwegian registers
+
+`nordfilings sync-norway` picks companies by organisation number, name, number of employees or industry, then reads
+their accounts. Things to know:
+
+- **Limited companies only.** Sole proprietors are people, so they are never read. Names of board members and owners
+  are not read either.
+- **Key figures only.** The register publishes totals. There is no depreciation, borrowings or cash flow, so EBITDA,
+  net debt and free cash flow stay empty.
+- **No filing date.** The journal number starts with the year of registration. The last day of that year counts as the
+  day the accounts became known, so a query for a past day may miss accounts, but never sees them too early.
+- **No declared rounding.** If every amount is a whole number of thousands or millions, the accounts are treated as
+  rounded that way.
+- **Group before company.** If a parent files both, the group accounts are used.
+- **Zero can mean missing.** Some accounts have a zero where a total was left out. The zero stays, the check that fails
+  names it, and the PDF has the real figure.
+- **Banks and insurers are out.** The register does not serve accounts with their special layouts. `sync-norway`
+  counts them as `without_data`.
+
+The PDF of the full accounts is linked from every number.
+
 ## What is missing
 
 - **Reports the index could not process.** They are listed without data, and `sync` counts them.
-- **Companies outside ESEF.** The rules cover regulated markets, so growth markets such as First North and all private
-  companies are out. The national company registers have them, and they are the next step.
+- **Other companies outside ESEF.** The rules cover regulated markets, so growth markets such as First North are out,
+  and so are private companies in Sweden, Denmark, Finland and Iceland. Their national registers are the next step.
 - **Company-specific tags.** Issuers may define their own tags. They are stored but not mapped. `nordfilings unmapped`
   lists them by how many filings use them.
 - **Text and breakdowns.** Notes, segments and equity components stay in the raw file and are not in the store.

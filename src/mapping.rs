@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-const IFRS: &str = include_str!("../mappings/ifrs.toml");
+const BUNDLED: &str = include_str!("../mappings/statements.toml");
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -83,8 +83,8 @@ pub struct Check {
 
 impl Mapping {
     /// The mapping compiled into the binary.
-    pub fn ifrs() -> Self {
-        Self::parse(IFRS).expect("the bundled mapping is covered by a unit test")
+    pub fn bundled() -> Self {
+        Self::parse(BUNDLED).expect("the bundled mapping is covered by a unit test")
     }
 
     pub fn parse(text: &str) -> Result<Self> {
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn bundled_mapping_is_valid() {
-        let mapping = Mapping::parse(IFRS).unwrap();
+        let mapping = Mapping::parse(BUNDLED).unwrap();
         assert!(mapping.item("revenue").is_some());
         assert!(!mapping.checks.is_empty());
     }
