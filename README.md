@@ -1,5 +1,124 @@
-# nordfilings
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo.svg" alt="nordfilings" height="72">
+  </picture>
+</p>
 
-Nordic company financial statements, normalised and traceable to the filed fact.
+<p align="center">
+  Annual accounts of listed Nordic companies, with every number traced to the filed report.
+</p>
 
-Work in progress. A personal project built from public data only. Not investment advice.
+<p align="center">
+  <a href="https://github.com/cesarsotovalero/nordfilings/actions/workflows/ci.yml"><img src="https://github.com/cesarsotovalero/nordfilings/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-1f5c99" alt="MIT licence"></a>
+</p>
+
+Listed companies in Sweden, Norway, Denmark, Finland and Iceland file their annual accounts as tagged data. The tags
+differ between companies, the numbers contain mistakes, and later reports change earlier years. nordfilings turns
+those filings into one set of statements you can check:
+
+- **Traceable.** Every number links to the tagged element in the filed report, or to the formula and inputs behind it.
+- **Checked.** Eight accounting identities run on every report, within the rounding the filer declared. Failures are
+  shown, not hidden.
+- **Point in time.** Ask what was known on any day. Restated figures never leak into the past.
+- **Ready for people and assistants.** A web interface, a command line tool, an HTTP API and an
+  [MCP](https://modelcontextprotocol.io) server give the same answers.
+
+<!-- results -->
+
+## Quick start
+
+You need [Rust](https://rustup.rs) 1.100 and [Node.js](https://nodejs.org) 24.
+
+```sh
+git clone https://github.com/cesarsotovalero/nordfilings && cd nordfilings
+(cd web && npm ci && npm run build)
+cargo run --release -- sync --country SE --year 2024 --limit 50
+cargo run --release -- serve
+```
+
+Open <http://127.0.0.1:8080>. Drop `--limit` and `--country` to load all five countries. `sync` fetches only reports
+it does not have yet, so you can stop it and run it again.
+
+With Docker:
+
+```sh
+docker build -t nordfilings .
+docker run --rm -v nordfilings:/data nordfilings sync --country SE --year 2024 --limit 50
+docker run --rm -v nordfilings:/data -p 127.0.0.1:8080:8080 nordfilings
+```
+
+## Command line
+
+```sh
+nordfilings search "part of a name"
+nordfilings statements "company name" --years 5 --format csv
+nordfilings statements "company name" --as-of 2024-01-01     # only what was known that day
+nordfilings explain "company name" net_debt 2024-12-31       # where the number comes from
+nordfilings quality                                          # pass rate of each check
+```
+
+`nordfilings --help` lists the rest.
+
+## Use it from an AI assistant
+
+The MCP server lets an assistant search companies, read statements and cite the filing behind a number. With Claude
+Code:
+
+```sh
+claude mcp add nordfilings -- /path/to/nordfilings --data /path/to/data mcp
+```
+
+It has four read-only tools: `search_companies`, `get_statements`, `explain_value` and `data_quality`. The assistant
+gets a flag on every number that is part of a failed check, and is told not to fill in missing ones.
+
+## How it works
+
+```mermaid
+flowchart LR
+    source["filings.xbrl.org"] --> lake[("Raw filings<br/>kept as downloaded")]
+    lake --> facts["Tagged facts"]
+    rules["Versioned rules<br/>mappings/ifrs.toml"] --> values
+    facts --> values["Canonical statements"]
+    values --> checks["Accounting checks"]
+    checks --> store[("Point-in-time store<br/>SQLite")]
+    store --> web["Web interface"]
+    store --> cli["Command line"]
+    store --> api["HTTP API"]
+    store --> mcp["MCP server"]
+```
+
+The rules are a [TOML file](mappings/ifrs.toml) that a finance reader can review. For each line, the first tag that a
+report uses wins. If a required input is missing, the line stays empty.
+
+| Read more | |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Pipeline, data model, the two dates on every number, design decisions |
+| [Accounting](docs/accounting.md) | What EBITDA and net debt mean here, how checks treat rounding |
+| [Sources](docs/sources.md) | Where the data comes from, its terms, and what is missing |
+| [HTTP API](docs/api.md) | Endpoints and response format |
+
+## Limits
+
+- Listed companies only. Private companies file with the national registers, which are the next step.
+- Banks and insurers use different statements, so many of their lines are empty.
+- Tags that a company defines itself are stored but not mapped.
+
+## Contributing
+
+Run the checks that CI runs before you open a pull request:
+
+```sh
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd web && npm run lint && npm test && npm run build
+```
+
+A new mapping rule needs a filing that shows why. `nordfilings unmapped` lists the tags that are not used yet.
+
+## Disclaimer
+
+A personal project for research and education, built only from public data. It is not affiliated with or endorsed by
+any employer, company or data source. It is not investment advice and is not suitable for regulatory reporting.
+
+[MIT licence](LICENSE)
