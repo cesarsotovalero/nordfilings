@@ -42,8 +42,7 @@ impl Scope {
     fn includes(&self, listing: &Listing) -> bool {
         self.countries.contains(&listing.country)
             && self.company.as_deref().is_none_or(|c| {
-                listing.company_id.eq_ignore_ascii_case(c)
-                    || listing.company.to_lowercase().contains(&c.to_lowercase())
+                c.split('|').any(|c| listing.company.to_lowercase().contains(&c.to_lowercase()))
             })
     }
 }

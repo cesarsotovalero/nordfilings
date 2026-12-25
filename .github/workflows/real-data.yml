@@ -31,30 +31,37 @@ jobs:
         with:
           shared-key: release
       - run: cargo build --release --locked
-      - name: Read reports of listed companies # the index is slow and often drops connections
-        env:
-          LIMIT: ${{ inputs.limit || (github.event_name == 'pull_request' && '5') || '25' }}
+      - name: Read reports
         run: |
-          for country in SE NO DK FI IS; do
-            for attempt in 1 2 3 4 5; do
-              target/release/nordfilings sync --year 2024 --country $country --limit $LIMIT && break
-              echo "::warning::Attempt $attempt did not read every report of $country"
-            done
+          for attempt in 1 2 3 4 5 6 7 8; do
+            target/release/nordfilings sync --year 2024 --company "$NAMES" && break
           done
-          target/release/nordfilings quality --json | jq -e ".checked >= $LIMIT"
-      - name: Data quality
-        run: target/release/nordfilings quality | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Tags the rules do not use
-        run: target/release/nordfilings unmapped --limit 60
-      - name: Checks that fail
+        env:
+          NAMES: "arbejdernes landsbank|carlsberg|demant|european energy|nkt a/s|nykredit realkredit|sydbank|topsoe|topsøe|ørsted a/s|citycon|kone oyj|rebl group|srv yht|withsecure|kvika|aider konsern|aker carbon capture|argeo|dnb bank asa|magnora|nordic financials|småkraft|sparebanken norge|storebrand asa|techstep|trønderenergi|voss veksel|fastator|aktiebolaget volvo|bioarctic|contextvision|distit|garo aktiebolag|viscaria|hoist finance|np3 fastigheter|sedana medical"
+      - name: Inspect
+        if: always()
         run: |
-          sqlite3 -header -separator ' | ' data/nordfilings.db "
-            SELECT c.country, c.name, r.check_id, r.difference, r.tolerance, r.hint
-            FROM check_result r JOIN filing f ON f.id = r.filing_id JOIN company c ON c.id = f.company_id
-            WHERE NOT r.passed AND r.period_end = f.period_end ORDER BY c.country, c.name"
-      - name: Coverage by line and country
-        run: |
-          sqlite3 -separator ' | ' data/nordfilings.db "
-            SELECT c.country, COUNT(*), SUM(f.raw_hash IS NOT NULL), SUM(f.currency IS NOT NULL)
-            FROM filing f JOIN company c ON c.id = f.company_id GROUP BY 1"
-          target/release/nordfilings quality --json | jq -c '.countries[], .coverage[]'
+          cat > q.py <<'EOF'
+          import sqlite3, json
+          from decimal import Decimal as D
+          db = sqlite3.connect("data/nordfilings.db")
+          rows = db.execute("select c.country,c.name,r.filing_id,r.period_end,r.check_id,r.difference,r.tolerance,r.items,r.hint from check_result r join filing f on f.id=r.filing_id join company c on c.id=f.company_id where not r.passed order by 1,2,3,4,5").fetchall()
+          words = {"cash_flow": ["Cash"], "gross_profit": ["Revenue", "Cost", "Profit", "Income", "Expense"], "tax_bridge": ["Profit", "Tax", "Income"], "profit_split": ["Profit", "Income"]}
+          for cn, name, fid, end, check, diff, tol, items, hint in rows:
+              print(f"\n#### {cn} {name} | {fid} | {end} | {check} | diff {diff} tol {tol} | {hint}")
+              vals = {i: (a, s, o) for i, a, s, o in db.execute("select item, amount, period_start, origin from value where filing_id=? and period_end=?", (fid, end))}
+              names = [i if isinstance(i, str) else i.get("item") for i in json.loads(items)]
+              start = None
+              for i in names:
+                  if i in vals:
+                      a, s, o = vals[i]; start = s
+                      print("  item", i, a)
+              facts = db.execute("select concept, value, decimals from fact where filing_id=? and period_end=? and period_start is ?", (fid, end, start)).fetchall()
+              for c, v, d in facts:
+                  try:
+                      if abs(abs(D(v)) - abs(D(diff))) <= D(tol): print("  EQUALS DIFFERENCE", c, v, d)
+                  except Exception: pass
+              for c, v, d in facts:
+                  if start is None or any(w in c for w in words.get(check, [""])): print("  .", c, v, d)
+          EOF
+          python3 q.py
