@@ -1,6 +1,6 @@
 # Mapping from filed tags to the nordfilings chart of accounts.
 # `ifrs-full:` names come from the IFRS taxonomy, `brreg:` names are paths in the answers of the
-# Norwegian register of company accounts.
+# Norwegian register of company accounts, `se-gen-base:` names come from the Swedish taxonomies K2 and K3.
 #
 # This file is data, not code, so that a finance reader can review it. Bump
 # `version` on every change: each stored value records the version that produced it.
@@ -10,8 +10,9 @@
 #           A formula needs every input except those marked `optional`.
 # checks    Accounting identities. The weighted terms of a variant must sum to zero,
 #           within the rounding the filer declared. A check passes if any variant passes.
+#           A term marked `optional` counts as zero if the filing does not report it.
 
-version = "2026.12.3"
+version = "2026.12.4"
 
 # ---------------------------------------------------------------- Income statement
 
@@ -23,8 +24,11 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:Revenue" },
   { name = "ifrs-full:RevenueFromContractsWithCustomers", note = "Only revenue from contracts with customers is tagged" },
+  { name = "ifrs-full:RevenueAndOperatingIncome", note = "Total operating income, because revenue is not tagged on its own" },
+  { name = "ifrs-full:RentalIncomeFromInvestmentProperty", note = "Rental income of a property company, because total revenue is not tagged" },
   { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.salgsinntekter" },
   { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.sumDriftsinntekter", note = "Total operating income, because sales are not reported on their own" },
+  { name = "se-gen-base:Nettoomsattning" },
 ]
 
 [[items]]
@@ -49,6 +53,7 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:RevenueAndOperatingIncome" },
   { name = "brreg:resultatregnskapResultat.driftsresultat.driftsinntekter.sumDriftsinntekter" },
+  { name = "se-gen-base:RorelseintakterLagerforandringarMm" },
 ]
 
 [[items]]
@@ -56,8 +61,11 @@ id = "operating_costs"
 label = "Operating costs"
 statement = "income"
 period = "duration"
-note = "Only from the Norwegian register. Under IFRS, companies use the tag for different sets of costs."
-concepts = [{ name = "brreg:resultatregnskapResultat.driftsresultat.driftskostnad.sumDriftskostnad" }]
+note = "Not from IFRS reports. Under IFRS, companies use the tag for different sets of costs."
+concepts = [
+  { name = "brreg:resultatregnskapResultat.driftsresultat.driftskostnad.sumDriftskostnad" },
+  { name = "se-gen-base:Rorelsekostnader" },
+]
 
 [[items]]
 id = "ebitda"
@@ -80,6 +88,7 @@ concepts = [
   { name = "ifrs-full:AdjustmentsForDepreciationAndAmortisationExpense", note = "Taken from the cash flow statement" },
   { name = "ifrs-full:DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", note = "Includes impairment" },
   { name = "ifrs-full:AdjustmentsForDepreciationAndAmortisationExpenseAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", note = "Taken from the cash flow statement and includes impairment" },
+  { name = "se-gen-base:AvskrivningarNedskrivningarMateriellaImmateriellaAnlaggningstillgangar", note = "Includes impairment" },
 ]
 
 [[items]]
@@ -90,6 +99,7 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:ProfitLossFromOperatingActivities" },
   { name = "brreg:resultatregnskapResultat.driftsresultat.driftsresultat" },
+  { name = "se-gen-base:Rorelseresultat" },
 ]
 
 [[items]]
@@ -100,6 +110,7 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:ProfitLossBeforeTax" },
   { name = "brreg:resultatregnskapResultat.ordinaertResultatFoerSkattekostnad" },
+  { name = "se-gen-base:ResultatForeSkatt", note = "After appropriations, such as group contributions and changes in untaxed reserves" },
 ]
 
 [[items]]
@@ -110,7 +121,16 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:IncomeTaxExpenseContinuingOperations" },
   { name = "brreg:resultatregnskapResultat.ordinaertResultatSkattekostnad" },
+  { name = "se-gen-base:SkattAretsResultat" },
 ]
+
+[[items]]
+id = "other_taxes"
+label = "Other taxes"
+statement = "income"
+period = "duration"
+note = "Only in Swedish reports, for taxes on a line of their own."
+concepts = [{ name = "se-gen-base:OvrigaSkatter" }]
 
 [[items]]
 id = "discontinued_profit"
@@ -135,6 +155,7 @@ period = "duration"
 concepts = [
   { name = "ifrs-full:ProfitLoss" },
   { name = "brreg:resultatregnskapResultat.aarsresultat" },
+  { name = "se-gen-base:AretsResultat" },
 ]
 
 [[items]]
@@ -177,6 +198,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:NoncurrentAssets" },
   { name = "brreg:eiendeler.anleggsmidler.sumAnleggsmidler" },
+  { name = "se-gen-base:Anlaggningstillgangar" },
 ]
 
 [[items]]
@@ -187,6 +209,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:Inventories" },
   { name = "brreg:eiendeler.sumVarer" },
+  { name = "se-gen-base:VarulagerMm" },
 ]
 
 [[items]]
@@ -197,6 +220,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:CurrentTradeReceivables" },
   { name = "ifrs-full:TradeAndOtherCurrentReceivables", note = "Includes other current receivables" },
+  { name = "se-gen-base:Kundfordringar" },
 ]
 
 [[items]]
@@ -207,6 +231,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:CashAndCashEquivalents" },
   { name = "brreg:eiendeler.sumBankinnskuddOgKontanter", note = "Bank deposits and cash, which can include restricted deposits" },
+  { name = "se-gen-base:KassaBankExklRedovisningsmedel" },
 ]
 
 [[items]]
@@ -217,6 +242,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:CurrentAssets" },
   { name = "brreg:eiendeler.omloepsmidler.sumOmloepsmidler" },
+  { name = "se-gen-base:Omsattningstillgangar" },
 ]
 
 [[items]]
@@ -234,6 +260,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:Assets" },
   { name = "brreg:eiendeler.sumEiendeler" },
+  { name = "se-gen-base:Tillgangar" },
 ]
 
 [[items]]
@@ -251,6 +278,22 @@ period = "instant"
 concepts = [{ name = "ifrs-full:NoncontrollingInterests" }]
 
 [[items]]
+id = "restricted_equity"
+label = "Restricted equity"
+statement = "balance"
+period = "instant"
+note = "Only in Swedish reports. Share capital and reserves that cannot be paid out."
+concepts = [{ name = "se-gen-base:BundetEgetKapital" }]
+
+[[items]]
+id = "unrestricted_equity"
+label = "Unrestricted equity"
+statement = "balance"
+period = "instant"
+note = "Only in Swedish reports. The ceiling for dividends."
+concepts = [{ name = "se-gen-base:FrittEgetKapital" }]
+
+[[items]]
 id = "total_equity"
 label = "Total equity"
 statement = "balance"
@@ -258,7 +301,24 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:Equity" },
   { name = "brreg:egenkapitalGjeld.egenkapital.sumEgenkapital" },
+  { name = "se-gen-base:EgetKapital" },
 ]
+
+[[items]]
+id = "untaxed_reserves"
+label = "Untaxed reserves"
+statement = "balance"
+period = "instant"
+note = "Only in Swedish reports. Profit set aside before tax, so part of it is a future tax bill."
+concepts = [{ name = "se-gen-base:ObeskattadeReserver" }]
+
+[[items]]
+id = "provisions"
+label = "Provisions"
+statement = "balance"
+period = "instant"
+note = "Only in Swedish reports, where provisions are not part of liabilities."
+concepts = [{ name = "se-gen-base:Avsattningar" }]
 
 [[items]]
 id = "borrowings_noncurrent"
@@ -285,6 +345,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:NoncurrentLiabilities" },
   { name = "brreg:egenkapitalGjeld.gjeldOversikt.langsiktigGjeld.sumLangsiktigGjeld" },
+  { name = "se-gen-base:LangfristigaSkulder" },
 ]
 
 [[items]]
@@ -313,6 +374,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers" },
   { name = "ifrs-full:TradeAndOtherCurrentPayables", note = "Includes other current payables" },
+  { name = "se-gen-base:Leverantorsskulder" },
 ]
 
 [[items]]
@@ -323,6 +385,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:CurrentLiabilities" },
   { name = "brreg:egenkapitalGjeld.gjeldOversikt.kortsiktigGjeld.sumKortsiktigGjeld" },
+  { name = "se-gen-base:KortfristigaSkulder" },
 ]
 
 [[items]]
@@ -350,6 +413,7 @@ period = "instant"
 concepts = [
   { name = "ifrs-full:EquityAndLiabilities" },
   { name = "brreg:egenkapitalGjeld.sumEgenkapitalGjeld" },
+  { name = "se-gen-base:EgetKapitalSkulder" },
 ]
 
 [[items]]
@@ -484,6 +548,8 @@ label = "Total assets equal equity plus non-current and current liabilities"
 variants = [
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }],
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1 }],
+  # Swedish reports leave out headings without an amount. Only they have restricted equity.
+  [{ item = "total_assets", weight = 1 }, { item = "restricted_equity", weight = -1 }, { item = "unrestricted_equity", weight = -1, optional = true }, { item = "untaxed_reserves", weight = -1, optional = true }, { item = "provisions", weight = -1, optional = true }, { item = "noncurrent_liabilities", weight = -1, optional = true }, { item = "current_liabilities", weight = -1, optional = true }],
 ]
 
 [[checks]]
@@ -499,6 +565,13 @@ id = "equity_split"
 label = "Total equity equals owners' equity plus non-controlling interests"
 variants = [
   [{ item = "total_equity", weight = 1 }, { item = "equity_owners", weight = -1 }, { item = "equity_minority", weight = -1 }],
+]
+
+[[checks]]
+id = "equity_parts"
+label = "Total equity equals restricted plus unrestricted equity"
+variants = [
+  [{ item = "total_equity", weight = 1 }, { item = "restricted_equity", weight = -1 }, { item = "unrestricted_equity", weight = -1, optional = true }],
 ]
 
 [[checks]]
@@ -522,6 +595,7 @@ variants = [
   [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }],
   [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "discontinued_profit", weight = -1 }],
   [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "extraordinary_items", weight = -1 }],
+  [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "other_taxes", weight = 1 }],
 ]
 
 [[checks]]

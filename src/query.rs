@@ -239,7 +239,8 @@ impl Store {
         offset: u32,
     ) -> Result<CompanyPage> {
         let pattern = format!("%{}%", text.trim().replace(['%', '_'], ""));
-        const MATCH: &str = "FROM company c WHERE (c.name LIKE ?1 OR c.id LIKE ?1)
+        const MATCH: &str =
+            "FROM company c WHERE (c.name LIKE ?1 OR c.id LIKE ?1 OR REPLACE(c.id, '-', '') LIKE ?1)
             AND (?2 IS NULL OR c.country = ?2)
             AND EXISTS (SELECT 1 FROM filing f WHERE f.company_id = c.id AND f.currency IS NOT NULL)";
         let total = self.db.query_row(
@@ -310,11 +311,11 @@ impl Store {
         Ok(row)
     }
 
-    /// Finds companies by LEI, Norwegian organisation number or name. An exact match wins.
+    /// Finds companies by LEI, organisation number or name. An exact match wins.
     pub fn find_company(&self, text: &str) -> Result<Vec<Company>> {
         let mut query = self.db.prepare(
             "SELECT id, name, country FROM company
-             WHERE id = ?1 COLLATE NOCASE OR id = 'NO-' || ?1 OR name = ?1 COLLATE NOCASE",
+             WHERE id = ?1 COLLATE NOCASE OR id IN ('NO-' || ?1, 'SE-' || ?1) OR name = ?1 COLLATE NOCASE",
         )?;
         let exact: Vec<Company> = query.query_map([text], read_company)?.collect::<Result<_, _>>()?;
         if !exact.is_empty() {

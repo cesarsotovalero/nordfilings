@@ -13,3 +13,4 @@ pub mod norway;
 pub mod oim;
 pub mod query;
 pub mod store;
+pub mod sweden;

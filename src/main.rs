@@ -10,7 +10,7 @@ use rust_decimal::Decimal;
 use tracing_subscriber::EnvFilter;
 
 use nordfilings::http::Http;
-use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway};
+use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway, sync_sweden};
 use nordfilings::lake::Lake;
 use nordfilings::mapping::Mapping;
 use nordfilings::query::{Explanation, Quality, Source, Statements};
@@ -34,6 +34,13 @@ enum Command {
     Sync(SyncArgs),
     /// Download the accounts of Norwegian companies, private ones included.
     SyncNorway(SyncNorwayArgs),
+    /// Read the annual reports of Swedish limited companies from files you downloaded.
+    ///
+    /// Get the weekly files at https://vardefulla-datamangder.bolagsverket.se/arsredovisningar/
+    SyncSweden {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
     /// Find companies by name or LEI.
     Search {
         text: String,
@@ -203,6 +210,10 @@ async fn main() -> Result<()> {
             tracing::info!(companies = units.len(), "reading accounts");
             let mut store = Store::open(&database)?;
             report(sync_norway(&client, &lake, &mut store, &mapping, units).await?)?;
+        }
+        Command::SyncSweden { files } => {
+            let mut store = Store::open(&database)?;
+            report(sync_sweden(&files, &lake, &mut store, &mapping)?)?;
         }
         Command::Search { text, country } => {
             let page = Store::open(&database)?.companies(&text, country.as_deref(), 50, 0)?;

@@ -1,7 +1,7 @@
 //! Reader for Inline XBRL, a web page with tagged numbers, as Swedish companies file it.
 //! Specification: <https://www.xbrl.org/specification/inlinexbrl-part1/rec-2013-11-18/inlinexbrl-part1-rec-2013-11-18.html>
 //!
-//! Only numbers are read. Text is left alone, because it names people such as the board and the auditor.
+//! Numbers are read, and text only by name. The rest of the text names people such as the board and the auditor.
 
 use std::collections::HashMap;
 
@@ -15,14 +15,32 @@ use crate::oim::Fact;
 const XBRLI: &str = "http://www.xbrl.org/2003/instance";
 const ISO4217: &str = "http://www.xbrl.org/2003/iso4217";
 
+pub fn parse(page: &[u8]) -> Result<Document<'_>> {
+    let text = std::str::from_utf8(page).context("the report is not UTF-8")?;
+    Document::parse(text.trim_start_matches('\u{feff}')).context("the report is not valid XHTML")
+}
+
+/// The first text tagged with this concept, outside the rows of notes.
+pub fn read_text(doc: &Document, concept: &str) -> Option<String> {
+    let node = doc.descendants().find(|n| {
+        is_inline(n)
+            && n.tag_name().name() == "nonNumeric"
+            && n.attribute("name") == Some(concept)
+            && !in_tuple(n)
+    })?;
+    let text: String = node
+        .descendants()
+        .filter(Node::is_text)
+        .filter_map(|n| n.text())
+        .collect();
+    Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty())
+}
+
 /// Reads the numeric facts that carry no breakdown dimension, in the order of the page.
 ///
 /// Facts whose value, unit or period cannot be read are skipped, because one bad tag
 /// must not hide the rest of a report.
-pub fn read_facts(page: &[u8]) -> Result<Vec<Fact>> {
-    let text = std::str::from_utf8(page).context("the report is not UTF-8")?;
-    let doc =
-        Document::parse(text.trim_start_matches('\u{feff}')).context("the report is not valid XHTML")?;
+pub fn read_facts(doc: &Document) -> Vec<Fact> {
     let nodes = || doc.descendants().filter(Node::is_element);
     let periods: HashMap<&str, Period> = nodes()
         .filter(|n| n.has_tag_name((XBRLI, "context")))
@@ -32,15 +50,8 @@ pub fn read_facts(page: &[u8]) -> Result<Vec<Fact>> {
         .filter(|n| n.has_tag_name((XBRLI, "unit")))
         .filter_map(|n| Some((n.attribute("id")?, unit(n)?)))
         .collect();
-    Ok(nodes()
-        .filter(|n| is_inline(n) && n.tag_name().name() == "nonFraction")
-        // Tuples hold the rows of notes.
-        .filter(|n| {
-            n.attribute("tupleRef").is_none()
-                && !n
-                    .ancestors()
-                    .any(|a| is_inline(&a) && a.tag_name().name() == "tuple")
-        })
+    nodes()
+        .filter(|n| is_inline(n) && n.tag_name().name() == "nonFraction" && !in_tuple(n))
         .enumerate()
         .filter_map(|(i, n)| {
             let &(start, end) = periods.get(n.attribute("contextRef")?)?;
@@ -56,7 +67,15 @@ pub fn read_facts(page: &[u8]) -> Result<Vec<Fact>> {
                 decimals: n.attribute("decimals").and_then(|d| d.parse().ok()),
             })
         })
-        .collect())
+        .collect()
+}
+
+/// Tuples hold the rows of notes.
+fn in_tuple(node: &Node) -> bool {
+    node.attribute("tupleRef").is_some()
+        || node
+            .ancestors()
+            .any(|a| is_inline(&a) && a.tag_name().name() == "tuple")
 }
 
 fn is_inline(node: &Node) -> bool {
@@ -197,9 +216,13 @@ mod tests {
         .into_bytes()
     }
 
+    fn facts(body: &str) -> Vec<Fact> {
+        read_facts(&parse(&page(body)).unwrap())
+    }
+
     fn number(attributes: &str, text: &str) -> Option<Fact> {
         let tag = format!(r#"<ix:nonFraction name="t:A" unitRef="sek" {attributes}>{text}</ix:nonFraction>"#);
-        read_facts(&page(&tag)).unwrap().pop()
+        facts(&tag).pop()
     }
 
     #[test]
@@ -223,10 +246,7 @@ mod tests {
         assert_eq!((f.id.as_str(), f.start, f.decimals), ("number-1", None, None));
 
         let per_share = r#"<ix:nonFraction name="t:A" unitRef="each" contextRef="year">1.5</ix:nonFraction>"#;
-        assert_eq!(
-            read_facts(&page(per_share)).unwrap()[0].unit,
-            "iso4217:SEK/xbrli:shares"
-        );
+        assert_eq!(facts(per_share)[0].unit, "iso4217:SEK/xbrli:shares");
     }
 
     #[test]
@@ -249,8 +269,14 @@ mod tests {
         let body = r#"<ix:nonFraction name="t:A" unitRef="sek" contextRef="part">1</ix:nonFraction>
             <ix:tuple tupleID="r" name="t:Row"/>
             <ix:nonFraction name="t:A" unitRef="sek" contextRef="end" tupleRef="r" order="1">2</ix:nonFraction>
-            <ix:nonNumeric name="t:Name" contextRef="year">Exempel AB</ix:nonNumeric>"#;
-        assert_eq!(read_facts(&page(body)).unwrap(), vec![]);
-        assert!(read_facts(b"<html>").is_err());
+            <ix:nonNumeric name="t:Name" contextRef="year" tupleRef="r">Dotter AB</ix:nonNumeric>
+            <ix:nonNumeric name="t:Name" contextRef="year">Exempel
+                <b>AB</b></ix:nonNumeric>"#;
+        assert_eq!(facts(body), vec![]);
+        assert_eq!(
+            read_text(&parse(&page(body)).unwrap(), "t:Name").unwrap(),
+            "Exempel AB"
+        );
+        assert!(parse(b"<html>").is_err());
     }
 }

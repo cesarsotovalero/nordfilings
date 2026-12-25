@@ -299,16 +299,19 @@ fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: Date) ->
     results
 }
 
-/// Returns `None` when the filing does not report every item of the identity.
+/// Returns `None` when the filing does not report every item the identity needs.
 fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: Date) -> Option<CheckResult> {
     let (mut difference, mut tolerance) = (Decimal::ZERO, Decimal::ZERO);
     let mut parts = Vec::new();
     for term in terms {
-        let value = values.get(&term.item)?;
+        let value = match values.get(&term.item) {
+            None if term.optional => continue,
+            value => value?,
+        };
         let part = value.amount? * term.weight;
         difference += part;
         tolerance += value.margin * term.weight.abs();
-        parts.push((term.item.as_str(), part));
+        parts.push((term, part));
     }
     let passed = difference.abs() <= tolerance;
     // Flipping the sign of one term changes the sum by twice that term.
@@ -318,13 +321,16 @@ fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: 
     // A zero can stand for a total the filer left out, if a positive amount would close the gap.
     let zero = parts
         .iter()
-        .zip(terms)
-        .find(|((_, part), term)| part.is_zero() && (difference * term.weight).is_sign_negative());
+        .find(|(term, part)| part.is_zero() && (difference * term.weight).is_sign_negative());
     let hint = match (flipped, zero) {
         _ if passed => None,
-        (Some((item, _)), _) => Some(format!("{item} looks like it was filed with the wrong sign")),
-        (None, Some(((item, _), _))) => Some(format!(
-            "the filing gives zero for {item}, which may mean it was left out"
+        (Some((term, _)), _) => Some(format!(
+            "{} looks like it was filed with the wrong sign",
+            term.item
+        )),
+        (None, Some((term, _))) => Some(format!(
+            "the filing gives zero for {}, which may mean it was left out",
+            term.item
         )),
         _ => None,
     };
@@ -334,7 +340,7 @@ fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: 
         passed,
         difference,
         tolerance,
-        items: terms.iter().map(|t| t.item.clone()).collect(),
+        items: parts.iter().map(|(t, _)| t.item.clone()).collect(),
         hint,
     })
 }

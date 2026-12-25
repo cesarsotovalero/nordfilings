@@ -18,7 +18,7 @@ concurrency:
 jobs:
   esef:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,11 +27,14 @@ jobs:
         with:
           shared-key: release
       - run: cargo build --release --locked
-      - name: Read 100 reports # the index needs several seconds per report
+      - name: Read 125 reports # the index needs several seconds per report and often drops connections
         run: |
-          for country in SE NO DK FI; do
-            target/release/nordfilings sync --year 2024 --country $country --limit 25 ||
-              echo "::warning::Some reports of $country could not be downloaded"
+          for country in SE NO DK FI IS; do
+            for attempt in 1 2 3 4 5; do
+              target/release/nordfilings sync --year 2024 --country $country --limit 25 && break
+              [ $attempt = 5 ] && echo "::warning::Some reports of $country could not be downloaded"
+              sleep 20
+            done
           done
           target/release/nordfilings quality --json | jq -e '.checked >= 50'
       - name: Data quality

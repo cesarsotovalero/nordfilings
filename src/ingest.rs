@@ -1,8 +1,10 @@
 //! The pipeline: index, download, parse, normalise, store.
 
 use std::collections::BTreeSet;
+use std::fs::File;
+use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use futures::{StreamExt, stream};
 use jiff::ZonedDateTime;
 use serde::Serialize;
@@ -13,7 +15,7 @@ use crate::mapping::Mapping;
 use crate::normalise::normalise;
 use crate::oim::{Fact, read_facts};
 use crate::store::{Listing, Store};
-use crate::{esef, norway};
+use crate::{esef, norway, sweden};
 
 /// Parallel downloads. The index is a free public service, so stay modest.
 const DOWNLOADS: usize = 4;
@@ -149,6 +151,37 @@ pub async fn sync_norway(
             Err(error) => {
                 tracing::warn!(company = unit.number, "{error:#}");
                 summary.failed.push(unit.number);
+            }
+        }
+    }
+    Ok(summary)
+}
+
+/// Reads the Swedish annual reports in weekly files from Bolagsverket.
+pub fn sync_sweden(files: &[PathBuf], lake: &Lake, store: &mut Store, mapping: &Mapping) -> Result<Summary> {
+    let mut summary = Summary::default();
+    for path in files {
+        let file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        let mut archive = sweden::Archive::open(file)?;
+        for index in 0..archive.len() {
+            let (name, package) = archive.package(index)?;
+            let read = package.and_then(|report| {
+                let Some(sweden::Report { listing, page, facts }) = report else {
+                    summary.without_data += 1;
+                    return Ok(());
+                };
+                summary.listed += 1;
+                if store.register(&listing)?.is_some() {
+                    summary.already_stored += 1;
+                } else {
+                    save(&listing.id, &lake.put(&page)?, &facts, store, mapping)?;
+                    summary.new += 1;
+                }
+                Ok(())
+            });
+            if let Err(error) = read {
+                tracing::warn!(package = name, "{error:#}");
+                summary.failed.push(name);
             }
         }
     }
