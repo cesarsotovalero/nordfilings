@@ -7,13 +7,13 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use jiff::civil::Date;
-use nordfilings::esef::Client;
-use nordfilings::ingest::{Scope, Summary, rebuild, sync};
+use nordfilings::http::Http;
+use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway};
 use nordfilings::lake::Lake;
 use nordfilings::mapping::Mapping;
 use nordfilings::query::{Cell, Source, Statements};
 use nordfilings::store::Store;
-use nordfilings::{api, mcp};
+use nordfilings::{api, esef, mcp, norway};
 use rmcp::ServiceExt;
 use rmcp::model::CallToolRequestParams;
 use rust_decimal::Decimal;
@@ -77,7 +77,7 @@ impl World {
         let mut world = Self {
             store: Store::open(&dir.path().join("test.db")).unwrap(),
             dir,
-            mapping: Mapping::ifrs(),
+            mapping: Mapping::bundled(),
             summary: Summary::default(),
         };
         world.summary = world.sync(&index_server().await).await;
@@ -91,9 +91,13 @@ impl World {
             company: None,
             limit: None,
         };
-        let client = Client::new(base, "nordfilings-tests").unwrap();
+        let http = Http::new("nordfilings-tests").unwrap();
+        let client = esef::Client {
+            http: &http,
+            base: base.to_owned(),
+        };
         let lake = Lake::new(self.dir.path().join("lake"));
-        sync(&client, &lake, &mut self.store, &self.mapping, &scope)
+        sync_esef(&client, &lake, &mut self.store, &self.mapping, &scope)
             .await
             .unwrap()
     }
@@ -228,6 +232,89 @@ async fn failed_checks_flag_the_numbers_and_show_in_the_quality_report() {
 }
 
 #[tokio::test]
+async fn reads_private_companies_from_the_norwegian_register() {
+    let account = |kind: &str, year: i32, sales: i64| {
+        json!({
+            "journalnr": format!("{}000001", year + 1), "regnskapstype": kind, "valuta": "NOK",
+            "regnskapsperiode": { "fraDato": format!("{year}-01-01"), "tilDato": format!("{year}-12-31") },
+            "eiendeler": { "sumEiendeler": 900_000.0 },
+            "egenkapitalGjeld": { "sumEgenkapitalGjeld": 900_000.0, "egenkapital": { "sumEgenkapital": 400_000.0 },
+                "gjeldOversikt": { "sumGjeld": 500_000.0 } },
+            "resultatregnskapResultat": { "aarsresultat": 8_000.0, "ordinaertResultatFoerSkattekostnad": 10_000.0,
+                "ordinaertResultatSkattekostnad": 2_000.0,
+                "driftsresultat": { "driftsresultat": 12_000.0, "driftsinntekter": { "sumDriftsinntekter": sales } } }
+        })
+    };
+    let unit = |number: &str, form: &str| json!({ "organisasjonsnummer": number, "navn": "EKSEMPEL AS", "organisasjonsform": { "kode": form } });
+    let accounts = json!([
+        account("SELSKAP", 2023, 100_000),
+        account("SELSKAP", 2024, 120_000)
+    ]);
+    let page = json!({ "_embedded": { "enheter": [unit("000000001", "AS"), unit("000000002", "ENK"), unit("000000003", "ASA")] },
+        "page": { "totalPages": 1 } });
+    let answer = |body: Value| axum::routing::get(move || async move { axum::Json(body) });
+    let app = Router::new()
+        .route("/enhetsregisteret/api/enheter", answer(page))
+        .route("/regnskapsregisteret/regnskap/000000001", answer(accounts))
+        .route(
+            "/regnskapsregisteret/regnskap/000000003",
+            axum::routing::get(async || {
+                (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    r#"{"message":"Regnskapet inneholder en oppstillingsplan som ikke er stottet (BANK)"}"#,
+                )
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("test.db")).unwrap();
+    let (lake, mapping) = (Lake::new(dir.path().join("lake")), Mapping::bundled());
+    let http = Http::new("nordfilings-tests").unwrap();
+    let client = norway::Client { http: &http, base };
+    let units = client.search(&norway::Filter::default(), 10).await.unwrap();
+    assert_eq!(units.len(), 2, "sole proprietors are people and are left out");
+    let summary = sync_norway(&client, &lake, &mut store, &mapping, units.clone())
+        .await
+        .unwrap();
+    assert_eq!((summary.listed, summary.new), (2, 2));
+    assert_eq!(
+        summary.without_data, 1,
+        "a bank uses a layout the register does not serve"
+    );
+    assert!(summary.failed.is_empty());
+    let again = sync_norway(&client, &lake, &mut store, &mapping, units)
+        .await
+        .unwrap();
+    assert_eq!((again.new, again.already_stored), (0, 2));
+
+    let company = mcp::resolve(&store, "000000001").unwrap();
+    let s = store
+        .statements(&mapping, &company.id, None, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        cell(&s, "revenue", "2024-12-31").unwrap().amount,
+        Some(Decimal::from(120_000))
+    );
+    assert_eq!(s.filings[0].scope, "company");
+    let revenue = store
+        .explain(&mapping, &company.id, "revenue", date("2024-12-31"), None)
+        .unwrap()
+        .unwrap();
+    assert!(
+        revenue
+            .filing
+            .report_url
+            .unwrap()
+            .ends_with("/aarsregnskap/kopi/000000001/2024")
+    );
+    assert_eq!(store.quality(&mapping, None, 10).unwrap().clean, 2);
+}
+
+#[tokio::test]
 async fn rebuild_applies_a_new_mapping_without_downloading() {
     let mut world = World::new().await;
     world.mapping.version = "next".into();
@@ -277,7 +364,10 @@ async fn http_api_answers_and_reports_errors() {
     ))
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(s["periods"], json!([{ "end": "2022-12-31", "currency": "SEK" }]));
+    assert_eq!(
+        s["periods"],
+        json!([{ "start": "2022-01-01", "end": "2022-12-31", "currency": "SEK" }])
+    );
 
     let (status, _) = get(format!("/api/companies/{EXEMPEL}/values/ebitda/2023-12-31")).await;
     assert_eq!(status, StatusCode::OK);

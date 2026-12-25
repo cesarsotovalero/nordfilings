@@ -2,94 +2,29 @@
 //! API notes: <https://filings.xbrl.org/docs/api>
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use anyhow::{Context, Result};
 use jiff::civil::Date;
-use reqwest::StatusCode;
 use serde::Deserialize;
+
+use crate::http::Http;
+use crate::store::Listing;
 
 pub const BASE_URL: &str = "https://filings.xbrl.org";
 
-/// One annual report as listed in the index.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Listing {
-    /// Index identifier: LEI, reporting date, filing system, country and entry number.
-    pub id: String,
-    pub lei: String,
-    pub company: String,
-    pub country: String,
-    pub period_end: Date,
-    /// The day the source published the report, where the source says so.
-    pub published: Option<Date>,
-    /// The day the index picked the report up. Later than publication, sometimes by months.
-    pub added: Date,
-    pub json_url: Option<String>,
-    pub viewer_url: Option<String>,
-    pub report_url: Option<String>,
-    pub package_url: Option<String>,
+pub struct Client<'a> {
+    pub http: &'a Http,
+    pub base: String,
 }
 
-pub struct Client {
-    http: reqwest::Client,
-    base: String,
-}
-
-impl Client {
-    pub fn new(base: &str, user_agent: &str) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .user_agent(user_agent)
-            .timeout(Duration::from_secs(120))
-            .build()?;
-        Ok(Self {
-            http,
-            base: base.trim_end_matches('/').to_owned(),
-        })
-    }
-
+impl Client<'_> {
     /// All reports whose period ends in `year`. The index keeps one file per year.
     pub async fn index(&self, year: i32) -> Result<Vec<Listing>> {
         let url = format!("{}/indexes/filings-{year}.json", self.base);
-        match self.fetch(&url).await? {
+        match self.http.get(&url).await? {
             Some(body) => parse_index(&body, &self.base).with_context(|| format!("cannot read {url}")),
             None => Ok(Vec::new()),
         }
-    }
-
-    pub async fn download(&self, url: &str) -> Result<Vec<u8>> {
-        self.fetch(url)
-            .await?
-            .with_context(|| format!("{url} does not exist"))
-    }
-
-    /// Retries server and connection errors. Returns `None` for a missing page.
-    async fn fetch(&self, url: &str) -> Result<Option<Vec<u8>>> {
-        let mut wait = Duration::from_secs(1);
-        for attempt in 1.. {
-            let error = match self.http.get(url).send().await {
-                Ok(r) if r.status() == StatusCode::NOT_FOUND => return Ok(None),
-                Ok(r) if r.status().is_success() => match r.bytes().await {
-                    Ok(body) => return Ok(Some(body.to_vec())),
-                    Err(e) => anyhow::Error::from(e),
-                },
-                Ok(r) => {
-                    let status = r.status();
-                    let error = anyhow::anyhow!("{url} answered {status}");
-                    if !status.is_server_error() && status != StatusCode::TOO_MANY_REQUESTS {
-                        return Err(error);
-                    }
-                    error
-                }
-                Err(e) => e.into(),
-            };
-            if attempt == 4 {
-                return Err(error.context(format!("gave up on {url}")));
-            }
-            tracing::debug!(%error, "retrying");
-            tokio::time::sleep(wait).await;
-            wait *= 2;
-        }
-        unreachable!("the loop returns on its last attempt")
     }
 }
 
@@ -169,14 +104,22 @@ fn parse_index(body: &[u8], base: &str) -> Result<Vec<Listing>> {
                 }
             })
         };
+        // A publication date before the end of the period is a mistake in the source. The day the
+        // index added a report is later than its publication, sometimes by months.
+        let (known_on, known_basis) = match day(&a.published).filter(|p| *p > period_end) {
+            Some(published) => (published, "published"),
+            None => (added, "indexed"),
+        };
         listings.push(Listing {
             id: a.fxo_id,
-            lei: lei.clone(),
+            company_id: lei.clone(),
             company: company.clone(),
             country: a.country,
+            source: "ESEF",
+            scope: "group",
             period_end,
-            published: day(&a.published),
-            added,
+            known_on,
+            known_basis,
             json_url: absolute(a.json_url),
             viewer_url: absolute(a.viewer_url),
             report_url: absolute(a.report_url),
@@ -202,7 +145,11 @@ mod tests {
         assert_eq!(listings.len(), 3, "the entry without a company is skipped");
         let first = &listings[0];
         assert_eq!(first.company, "Exempel AB");
-        assert_eq!(first.published, Some("2023-03-20".parse().unwrap()));
+        assert_eq!(
+            (first.known_on, first.known_basis),
+            ("2023-03-20".parse().unwrap(), "published")
+        );
+        assert_eq!(listings[1].known_basis, "indexed");
         assert_eq!(
             first.json_url.as_deref(),
             Some("https://filings.xbrl.org/EXEMPEL00000000000A1/2022-12-31/ESEF/SE/0/exempel.json")

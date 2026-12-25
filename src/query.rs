@@ -28,7 +28,7 @@ pub struct CompanyRow {
     pub period_end: Option<Date>,
     pub currency: Option<String>,
     pub revenue: Option<Decimal>,
-    pub ebitda: Option<Decimal>,
+    pub operating_profit: Option<Decimal>,
     pub checks_passed: u32,
     pub checks_run: u32,
 }
@@ -42,9 +42,12 @@ pub struct CompanyPage {
 #[derive(Debug, Clone, Serialize)]
 pub struct Filing {
     pub id: String,
+    pub source: String,
+    /// `group` for consolidated accounts, `company` for a single legal entity.
+    pub scope: String,
     pub period_end: Date,
     pub known_on: Date,
-    /// `published` by the source, or `indexed` by filings.xbrl.org on that day.
+    /// `published` by the source, `indexed` by filings.xbrl.org, or `registered` in that year.
     pub known_basis: String,
     pub viewer_url: Option<String>,
     pub report_url: Option<String>,
@@ -66,6 +69,8 @@ pub struct Statements {
 
 #[derive(Debug, Serialize)]
 pub struct Period {
+    /// Missing when the filings give only a balance sheet for this year.
+    pub start: Option<Date>,
     pub end: Date,
     pub currency: String,
 }
@@ -277,7 +282,7 @@ impl Store {
             period_end: None,
             currency: None,
             revenue: None,
-            ebitda: None,
+            operating_profit: None,
             checks_passed: 0,
             checks_run: 0,
         };
@@ -294,7 +299,7 @@ impl Store {
                 .flatten())
         };
         row.revenue = amount("revenue")?;
-        row.ebitda = amount("ebitda")?;
+        row.operating_profit = amount("operating_profit")?;
         (row.checks_passed, row.checks_run) = self.db.query_row(
             "SELECT COALESCE(SUM(passed), 0), COUNT(*) FROM check_result WHERE filing_id = ?1 AND period_end = ?2",
             params![filing, year],
@@ -305,10 +310,11 @@ impl Store {
         Ok(row)
     }
 
-    /// Finds one company by LEI, or by name when only one matches or the name is exact.
+    /// Finds companies by LEI, Norwegian organisation number or name. An exact match wins.
     pub fn find_company(&self, text: &str) -> Result<Vec<Company>> {
         let mut query = self.db.prepare(
-            "SELECT id, name, country FROM company WHERE id = ?1 COLLATE NOCASE OR name = ?1 COLLATE NOCASE",
+            "SELECT id, name, country FROM company
+             WHERE id = ?1 COLLATE NOCASE OR id = 'NO-' || ?1 OR name = ?1 COLLATE NOCASE",
         )?;
         let exact: Vec<Company> = query.query_map([text], read_company)?.collect::<Result<_, _>>()?;
         if !exact.is_empty() {
@@ -321,21 +327,24 @@ impl Store {
     /// The filings of a company that have statements, oldest first.
     fn filings_of(&self, company: &str) -> Result<Vec<Filing>> {
         let mut query = self.db.prepare(
-            "SELECT id, period_end, known_on, known_basis, viewer_url, report_url, json_url, raw_hash, mapping_version
+            "SELECT id, source, scope, period_end, known_on, known_basis, viewer_url, report_url, json_url,
+                    raw_hash, mapping_version
              FROM filing WHERE company_id = ?1 AND currency IS NOT NULL ORDER BY known_on, period_end, id",
         )?;
         let filings = query
             .query_map([company], |r| {
                 Ok(Filing {
                     id: r.get(0)?,
-                    period_end: r.get(1)?,
-                    known_on: r.get(2)?,
-                    known_basis: r.get(3)?,
-                    viewer_url: r.get(4)?,
-                    report_url: r.get(5)?,
-                    json_url: r.get(6)?,
-                    raw_hash: r.get(7)?,
-                    mapping_version: r.get(8)?,
+                    source: r.get(1)?,
+                    scope: r.get(2)?,
+                    period_end: r.get(3)?,
+                    known_on: r.get(4)?,
+                    known_basis: r.get(5)?,
+                    viewer_url: r.get(6)?,
+                    report_url: r.get(7)?,
+                    json_url: r.get(8)?,
+                    raw_hash: r.get(9)?,
+                    mapping_version: r.get(10)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -411,6 +420,7 @@ impl Store {
             .rev()
             .take(years.unwrap_or(usize::MAX))
             .map(|end| Period {
+                start: ledger.start(end),
                 end,
                 currency: ledger.currency(end).unwrap_or_default().to_owned(),
             })
@@ -702,6 +712,13 @@ impl Ledger {
             });
             !versions.is_empty()
         });
+    }
+
+    fn start(&self, end: Date) -> Option<Date> {
+        self.versions
+            .iter()
+            .filter(|((_, e), _)| *e == end)
+            .find_map(|(_, versions)| versions.last()?.start)
     }
 
     fn currency(&self, end: Date) -> Option<&str> {

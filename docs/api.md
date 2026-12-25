@@ -8,14 +8,16 @@ There is no sign-in and no rate limit, so put a proxy in front before you expose
 | Endpoint | Returns |
 | --- | --- |
 | `/api/companies?q=&country=&limit=&offset=` | Companies with their latest year. `limit` is 50 by default and 200 at most |
-| `/api/companies/{lei}/statements?as_of=&years=` | The three statements, newest year first |
-| `/api/companies/{lei}/values/{item}/{period_end}?as_of=` | The trace of one number |
+| `/api/companies/{id}/statements?as_of=&years=` | The three statements, newest year first |
+| `/api/companies/{id}/values/{item}/{period_end}?as_of=` | The trace of one number |
 | `/api/quality?country=` | Pass rates by check and country, coverage by line, and up to 200 failures |
 | `/api/mapping` | The rules in use |
 | `/api/health` | `{"status": "ok", "version": "..."}` |
 
+A company id is its LEI, or `NO-` and the organisation number for companies from the Norwegian register.
+
 `as_of` limits an answer to the filings known on that day. Item ids are the ones in
-[`mappings/ifrs.toml`](../mappings/ifrs.toml).
+[`mappings/statements.toml`](../mappings/statements.toml).
 
 ## A cell in the statements
 

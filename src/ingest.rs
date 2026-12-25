@@ -4,14 +4,16 @@ use std::collections::BTreeSet;
 
 use anyhow::Result;
 use futures::{StreamExt, stream};
+use jiff::ZonedDateTime;
 use serde::Serialize;
 
-use crate::esef::{Client, Listing};
+use crate::http::Http;
 use crate::lake::Lake;
 use crate::mapping::Mapping;
 use crate::normalise::normalise;
-use crate::oim::read_facts;
-use crate::store::Store;
+use crate::oim::{Fact, read_facts};
+use crate::store::{Listing, Store};
+use crate::{esef, norway};
 
 /// Parallel downloads. The index is a free public service, so stay modest.
 const DOWNLOADS: usize = 4;
@@ -21,7 +23,7 @@ pub struct Summary {
     pub listed: usize,
     pub new: usize,
     pub already_stored: usize,
-    /// Listed without machine-readable data, because the index could not process the report.
+    /// Listed without machine-readable data.
     pub without_data: usize,
     pub failed: Vec<String>,
 }
@@ -38,14 +40,14 @@ impl Scope {
     fn includes(&self, listing: &Listing) -> bool {
         self.countries.contains(&listing.country)
             && self.company.as_deref().is_none_or(|c| {
-                listing.lei.eq_ignore_ascii_case(c)
+                listing.company_id.eq_ignore_ascii_case(c)
                     || listing.company.to_lowercase().contains(&c.to_lowercase())
             })
     }
 }
 
-pub async fn sync(
-    client: &Client,
+pub async fn sync_esef(
+    client: &esef::Client<'_>,
     lake: &Lake,
     store: &mut Store,
     mapping: &Mapping,
@@ -71,9 +73,10 @@ pub async fn sync(
     }
 
     let total = wanted.len();
+    let http: &Http = client.http;
     let mut downloads = stream::iter(wanted)
         .map(|(id, url)| async move {
-            let body = client.download(&url).await;
+            let body = http.download(&url).await;
             (id, body)
         })
         .buffer_unordered(DOWNLOADS);
@@ -95,9 +98,61 @@ pub async fn sync(
 }
 
 fn process(id: &str, bytes: &[u8], lake: &Lake, store: &mut Store, mapping: &Mapping) -> Result<()> {
-    let hash = lake.put(bytes)?;
-    let facts = read_facts(bytes)?;
-    store.save(id, &hash, &facts, &normalise(&facts, mapping), &mapping.version)
+    save(id, &lake.put(bytes)?, &read_facts(bytes)?, store, mapping)
+}
+
+fn save(id: &str, raw_hash: &str, facts: &[Fact], store: &mut Store, mapping: &Mapping) -> Result<()> {
+    store.save(id, raw_hash, facts, &normalise(facts, mapping), &mapping.version)
+}
+
+/// Reads the accounts of Norwegian companies. The register serves three years, and the store
+/// keeps the ones that drop out of it later.
+pub async fn sync_norway(
+    client: &norway::Client<'_>,
+    lake: &Lake,
+    store: &mut Store,
+    mapping: &Mapping,
+    units: Vec<norway::Unit>,
+) -> Result<Summary> {
+    let mut summary = Summary::default();
+    let today = ZonedDateTime::now().date();
+    let mut downloads = stream::iter(units)
+        .map(|unit| async move {
+            let body = client.accounts(&unit.number).await;
+            (unit, body)
+        })
+        .buffer_unordered(DOWNLOADS);
+    while let Some((unit, body)) = downloads.next().await {
+        let read = body.and_then(|body| match body {
+            Some(bytes) => {
+                let hash = lake.put(&bytes)?;
+                Ok(Some((
+                    hash,
+                    norway::read_accounts(&bytes, &unit, &client.base, today)?,
+                )))
+            }
+            None => Ok(None),
+        });
+        match read {
+            Ok(None) => summary.without_data += 1,
+            Ok(Some((hash, filings))) => {
+                for (listing, facts) in filings {
+                    summary.listed += 1;
+                    if store.register(&listing)?.is_some() {
+                        summary.already_stored += 1;
+                    } else {
+                        save(&listing.id, &hash, &facts, store, mapping)?;
+                        summary.new += 1;
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(company = unit.number, "{error:#}");
+                summary.failed.push(unit.number);
+            }
+        }
+    }
+    Ok(summary)
 }
 
 /// Applies the current mapping to every stored filing, without downloading anything.

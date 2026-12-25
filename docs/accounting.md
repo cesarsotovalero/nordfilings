@@ -1,6 +1,6 @@
 # Accounting definitions
 
-The rules are in [`mappings/ifrs.toml`](../mappings/ifrs.toml). This page explains the choices behind them.
+The rules are in [`mappings/statements.toml`](../mappings/statements.toml). This page explains the choices behind them.
 
 ## Computed lines
 
@@ -17,6 +17,9 @@ The rules are in [`mappings/ifrs.toml`](../mappings/ifrs.toml). This page explai
 
 Values keep the sign of the IFRS taxonomy. Costs and purchases are positive numbers, and the formulas subtract them.
 A company that files a cost as a negative number breaks an identity, and the check reports the likely sign error.
+
+The check also says when a line that is zero in the filing would explain the difference. In the Norwegian register a
+zero can mean that a total was left out.
 
 ## Checks and rounding
 
@@ -46,7 +49,8 @@ the gap, and both reports used the same rule. A switch to another tag is a chang
 ## Fiscal years
 
 A year is a period of 350 to 380 days with at least three mapped lines, which covers calendar years, broken fiscal
-years and 52 or 53 week years. Longer or shorter transition years are left out for now.
+years and 52 or 53 week years. A company that moves its year end files one longer or shorter period. It is used when a
+report has no full year with the same end, and the interface shows its length.
 
 If a company changes its reporting currency, each year is shown in the currency of the latest report that covers it.
 Amounts are never converted.

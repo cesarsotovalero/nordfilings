@@ -14,7 +14,7 @@ export interface CompanyRow extends Company {
   period_end: string | null
   currency: string | null
   revenue: Amount
-  ebitda: Amount
+  operating_profit: Amount
   checks_passed: number
   checks_run: number
 }
@@ -26,9 +26,11 @@ export interface CompanyPage {
 
 export interface Filing {
   id: string
+  source: string
+  scope: 'group' | 'company'
   period_end: string
   known_on: string
-  known_basis: 'published' | 'indexed'
+  known_basis: 'published' | 'indexed' | 'registered'
   viewer_url: string | null
   report_url: string | null
   json_url: string | null
@@ -56,7 +58,7 @@ export interface ItemRow {
 export interface Statements {
   company: Company
   as_of: string | null
-  periods: { end: string; currency: string }[]
+  periods: { start: string | null; end: string; currency: string }[]
   items: ItemRow[]
   filings: Filing[]
 }
