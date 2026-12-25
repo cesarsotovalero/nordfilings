@@ -36,7 +36,7 @@ jobs:
           LIMIT: ${{ inputs.limit || (github.event_name == 'pull_request' && '5') || '25' }}
         run: |
           for country in SE NO DK FI IS; do
-            for attempt in 1 2 3 4 5; do
+            for attempt in 1 2 3 4 5 6 7 8; do
               target/release/nordfilings sync --year 2024 --country $country --limit $LIMIT && break
               echo "::warning::Attempt $attempt did not read every report of $country"
             done

@@ -13,7 +13,7 @@
 #           within the rounding the filer declared. A check passes if any variant passes.
 #           A term marked `optional` counts as zero if the filing does not report it.
 
-version = "2026.12.5"
+version = "2026.12.6"
 
 # ---------------------------------------------------------------- Income statement
 
@@ -600,8 +600,8 @@ variants = [
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }],
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1 }],
   # Some groups show provisions between equity and liabilities.
-  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1, optional = true }, { item = "provisions", weight = -1 }],
-  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1, optional = true }, { item = "provisions_noncurrent", weight = -1 }, { item = "provisions_current", weight = -1, optional = true }],
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "provisions", weight = -1 }],
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "provisions_noncurrent", weight = -1 }, { item = "provisions_current", weight = -1, optional = true }],
   # Swedish reports leave out headings without an amount. Only they have restricted equity.
   [{ item = "total_assets", weight = 1 }, { item = "restricted_equity", weight = -1 }, { item = "unrestricted_equity", weight = -1, optional = true }, { item = "untaxed_reserves", weight = -1, optional = true }, { item = "provisions", weight = -1, optional = true }, { item = "noncurrent_liabilities", weight = -1, optional = true }, { item = "current_liabilities", weight = -1, optional = true }],
 ]

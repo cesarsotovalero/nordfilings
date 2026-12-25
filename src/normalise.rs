@@ -521,6 +521,32 @@ mod tests {
     }
 
     #[test]
+    fn provisions_can_stand_between_equity_and_liabilities() {
+        let split = |assets: i64| {
+            let mut facts = base();
+            facts.extend([
+                fact("Assets", assets),
+                fact("Equity", 300),
+                fact("NoncurrentLiabilities", 250),
+                fact("CurrentLiabilities", 350),
+                fact("LiabilitiesIncludedInDisposalGroupsClassifiedAsHeldForSale", 20),
+                fact("NoncurrentProvisions", 60),
+                fact("CurrentProvisions", 40),
+            ]);
+            let checks = normalise(&facts, &Mapping::bundled()).checks;
+            checks
+                .into_iter()
+                .find(|c| c.check == "liability_split")
+                .unwrap()
+                .passed
+        };
+        assert!(split(900), "provisions are part of the liabilities");
+        assert!(split(920), "liabilities held for sale are not");
+        assert!(split(1000), "provisions are not");
+        assert!(!split(960), "only some of the provisions are");
+    }
+
+    #[test]
     fn a_check_counts_a_heading_as_zero_only_where_the_rule_says_so() {
         let mut facts = vec![
             fact("se-gen-base:Nettoomsattning", 90),
