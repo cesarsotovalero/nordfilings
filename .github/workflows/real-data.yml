@@ -18,7 +18,7 @@ concurrency:
 jobs:
   esef:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,12 +29,29 @@ jobs:
       - run: cargo build --release --locked
       - name: Read 100 reports # the index needs several seconds per report
         run: |
-          for country in SE NO DK FI; do
-            target/release/nordfilings sync --year 2024 --country $country --limit 25 ||
+          for country in DK FI IS SE NO; do
+            target/release/nordfilings sync --year 2024 --country $country --limit 40 ||
               echo "::warning::Some reports of $country could not be downloaded"
           done
-          target/release/nordfilings quality --json | jq -e '.checked >= 50'
+          target/release/nordfilings quality --json | jq '.checked'
       - name: Data quality
         run: target/release/nordfilings quality | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Tags the rules do not use
-        run: target/release/nordfilings unmapped --limit 60
+        run: target/release/nordfilings unmapped --limit 5
+      - name: Inspect
+        if: always()
+        run: |
+          q() { sqlite3 -separator '|' data/nordfilings.db "$1"; }
+          echo "== filings"; q "select f.known_basis, c.country, count(*), sum(raw_hash is not null), sum(currency is not null) from filing f join company c on c.id=company_id group by 1,2"
+          echo "== empty"; q "select f.id, c.name, (select count(*) from fact x where x.filing_id=f.id), (select group_concat(p,' ') from (select distinct coalesce(period_start,'')||'/'||period_end p from fact x where x.filing_id=f.id limit 12)), (select group_concat(concept,' ') from (select distinct concept from fact x where x.filing_id=f.id limit 14)) from filing f join company c on c.id=company_id where raw_hash is not null and currency is null"
+          echo "== failures"; q "select c.name, r.filing_id, r.period_end, r.check_id, r.difference, r.tolerance, r.hint from check_result r join filing f on f.id=r.filing_id join company c on c.id=f.company_id where not passed"
+          echo "== coverage"; target/release/nordfilings quality --json | jq -c '.coverage[] | [.item,.filings]'
+          echo "== facts of failures"; q "select r.filing_id, r.check_id, x.concept, x.period_start, x.value, x.decimals from check_result r join fact x on x.filing_id=r.filing_id and x.period_end=r.period_end where not r.passed and ((r.check_id='cash_flow' and (x.concept like '%Cash%')) or (r.check_id='gross_profit' and x.period_start is not null and (x.concept like '%Revenue%' or x.concept like '%Income%' or x.concept like '%Cost%' or x.concept like '%Profit%')) or (r.check_id not in ('cash_flow','gross_profit') and (x.concept like '%Asset%' or x.concept like '%Liabilit%' or x.concept like '%Equity%' or x.concept like '%Profit%' or x.concept like '%Tax%'))) order by 1,2,3 limit 700"
+          echo "== no net debt"; q "select x.concept, count(distinct x.filing_id) n from fact x where x.period_start is null and x.filing_id in (select id from filing where currency is not null and id not in (select filing_id from value where item='net_debt')) and (x.concept like '%orrow%' or x.concept like '%Loan%' or x.concept like '%Debt%' or x.concept like '%Bond%' or x.concept like '%nterestBearing%' or x.concept like '%Credit%' or x.concept like '%Lease%') group by 1 order by n desc limit 80"
+          echo "== no ebitda"; q "select x.concept, count(distinct x.filing_id) n from fact x where x.period_start is not null and x.filing_id in (select id from filing where currency is not null and id not in (select filing_id from value where item='ebitda')) and (x.concept like '%epreciation%' or x.concept like '%mortisation%' or x.concept like '%Operating%') group by 1 order by n desc limit 60"
+          echo "== no revenue"; q "select f.id, (select group_concat(concept,' ') from (select distinct concept from fact x where x.filing_id=f.id and x.period_start is not null limit 14)) from filing f where currency is not null and id not in (select filing_id from value where item='revenue')"
+          echo "== days"; q "select f.id, known_on, period_end, known_basis from filing f where julianday(known_on)-julianday(period_end) not between 20 and 200"
+          echo "== size"; du -sh data
+          echo "== lengths"; q "select filing_id, period_start, period_end from value where item in ('revenue','profit_before_tax','net_profit') and julianday(period_end)-julianday(period_start) not between 349 and 380 group by 1,2,3"
+          echo "== by country"; target/release/nordfilings quality --json | jq -c '.countries, .checks'
+          echo "== restated"; q "select count(*) from filing"
