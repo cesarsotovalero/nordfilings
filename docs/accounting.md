@@ -13,6 +13,15 @@ The rules are in [`mappings/statements.toml`](../mappings/statements.toml). This
 | Capital expenditure | Purchases of property, plant and equipment, plus intangible assets | Acquisitions of businesses are not included |
 | Free cash flow | Cash flow from operations less capital expenditure | Before lease repayments. Interest is wherever the company reports it |
 
+## Hybrid capital
+
+Hybrid capital is a perpetual bond that accounting rules count as equity. Utilities, property companies and banks use it,
+and banks call it additional tier 1 capital. The IFRS taxonomy has no tag for it, so companies define their own.
+
+nordfilings shows it as a line of its own, next to the equity of the owners and of the minority. The interest is a share
+of net profit that does not reach the shareholders. Net debt here does not include hybrid capital, while rating agencies
+often count part of it as debt, so add it if you compare leverage.
+
 ## Swedish accounts
 
 The accounts of a single Swedish company are the basis for its tax, which adds lines that IFRS groups do not have:
@@ -24,13 +33,17 @@ The accounts of a single Swedish company are the basis for its tax, which adds l
 | Restricted and unrestricted equity | Only unrestricted equity can be paid out as dividends |
 | Provisions | Shown on their own, because Swedish accounts do not count them as liabilities |
 
-## Signs
+## Signs and missing lines
 
 Values keep the sign of the IFRS taxonomy. Costs and purchases are positive numbers, and the formulas subtract them.
 A company that files a cost as a negative number breaks an identity, and the check reports the likely sign error.
 
-The check also says when a line that is zero in the filing would explain the difference. In the Norwegian register a
-zero can mean that a total was left out.
+A failed check also says when another line of the same report has the amount that is missing. Interest to holders of
+additional tier 1 capital that carries an unusual name is an example. It needs a match of at least three digits, and it
+is a pointer for the reader, so the numbers stay flagged.
+
+If no line matches, the check says when a line that is zero in the filing would explain the difference. In the Norwegian
+register a zero can mean that a total was left out.
 
 ## Checks and rounding
 
@@ -45,7 +58,8 @@ This is the interval method of [Calculations 1.1](https://www.xbrl.org/Specifica
 
 A check runs only when the report tags every number in it. The exception is the split of equity and liabilities in Swedish
 reports, which leave out headings without an amount. If a check has several forms, for example with and without
-assets held for sale, one form that holds is enough.
+assets held for sale, one form that holds is enough. Other forms cover hybrid capital, provisions that a group shows
+outside its liabilities, and cash flows of discontinued operations on a line of their own.
 
 ## Repeated and contradicting facts
 

@@ -43,8 +43,8 @@ All accounts that the Norwegian register served on 25 December 2026 for limited 
 | Operating profit equals total operating income less operating costs | 2,634 of 2,642 | 99.7% |
 | Net profit equals profit before tax less income tax | 2,544 of 2,572 | 98.9% |
 
-Of the 141 that fail, 65 are only slightly further off than rounding allows, 45 have a zero where a total was probably
-left out, and 31 have another error. Repeat it with `sync-norway --min-employees 250 --limit 2000`, then `quality`.
+Of the 141 that fail, 65 are only slightly further off than rounding allows, 44 have a zero where a total was probably
+left out, and 32 have another error. Repeat it with `sync-norway --min-employees 250 --limit 2000`, then `quality`.
 
 ### Swedish limited companies
 
@@ -149,7 +149,7 @@ report uses wins. If a required input is missing, the line stays empty.
 - Swedish reports of private companies split loans over many lines, so net debt is empty for them. Small companies do not
   file a cash flow statement.
 - Banks and insurers use different statements, so many of their lines are empty.
-- Tags that a company defines itself are stored but not mapped.
+- Of the tags that companies define themselves, only common ones such as hybrid capital are mapped. The others are stored.
 
 ## Contributing
 
