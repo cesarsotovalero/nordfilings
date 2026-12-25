@@ -11,7 +11,7 @@
 # checks    Accounting identities. The weighted terms of a variant must sum to zero,
 #           within the rounding the filer declared. A check passes if any variant passes.
 
-version = "2026.12.2"
+version = "2026.12.3"
 
 # ---------------------------------------------------------------- Income statement
 
@@ -56,10 +56,8 @@ id = "operating_costs"
 label = "Operating costs"
 statement = "income"
 period = "duration"
-concepts = [
-  { name = "ifrs-full:OperatingExpense" },
-  { name = "brreg:resultatregnskapResultat.driftsresultat.driftskostnad.sumDriftskostnad" },
-]
+note = "Only from the Norwegian register. Under IFRS, companies use the tag for different sets of costs."
+concepts = [{ name = "brreg:resultatregnskapResultat.driftsresultat.driftskostnad.sumDriftskostnad" }]
 
 [[items]]
 id = "ebitda"

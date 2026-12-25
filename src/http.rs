@@ -48,7 +48,7 @@ impl Http {
                 }
                 Err(e) => e.into(),
             };
-            if attempt == 4 {
+            if attempt == 6 {
                 return Err(error.context(format!("gave up on {url}")));
             }
             tracing::debug!(%error, "retrying");
