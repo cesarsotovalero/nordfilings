@@ -1,0 +1,140 @@
+{
+ "data": [
+  {
+   "type": "filing",
+   "id": "1",
+   "attributes": {
+    "fxo_id": "EXEMPEL00000000000A1-2022-12-31-ESEF-SE-0",
+    "country": "SE",
+    "period_end": "2022-12-31",
+    "date_added": "2023-05-02 09:30:00.000000",
+    "processed": "2023-05-02 10:00:00.000000",
+    "published": "2023-03-20",
+    "json_url": "/EXEMPEL00000000000A1/2022-12-31/ESEF/SE/0/exempel.json",
+    "viewer_url": "/EXEMPEL00000000000A1/2022-12-31/ESEF/SE/0/reports/ixbrlviewer.html",
+    "report_url": "/EXEMPEL00000000000A1/2022-12-31/ESEF/SE/0/reports/report.xhtml",
+    "package_url": "/EXEMPEL00000000000A1/2022-12-31/ESEF/SE/0/package.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error_count": 0,
+    "inconsistency_count": 0,
+    "warning_count": 0
+   },
+   "relationships": {
+    "entity": {
+     "data": {
+      "type": "entity",
+      "id": "1"
+     }
+    }
+   }
+  },
+  {
+   "type": "filing",
+   "id": "2",
+   "attributes": {
+    "fxo_id": "ESIMERKKI000000000B2-2022-12-31-ESEF-FI-0",
+    "country": "FI",
+    "period_end": "2022-12-31",
+    "date_added": "2023-06-10 09:30:00.000000",
+    "processed": "2023-06-10 10:00:00.000000",
+    "published": null,
+    "json_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/0/esimerkki.json",
+    "viewer_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/0/reports/ixbrlviewer.html",
+    "report_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/0/reports/report.xhtml",
+    "package_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/0/package.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error_count": 0,
+    "inconsistency_count": 0,
+    "warning_count": 0
+   },
+   "relationships": {
+    "entity": {
+     "data": {
+      "type": "entity",
+      "id": "2"
+     }
+    }
+   }
+  },
+  {
+   "type": "filing",
+   "id": "3",
+   "attributes": {
+    "fxo_id": "ESIMERKKI000000000B2-2022-12-31-ESEF-FI-1",
+    "country": "FI",
+    "period_end": "2022-12-31",
+    "date_added": "2023-06-11 09:30:00.000000",
+    "processed": "2023-06-11 10:00:00.000000",
+    "published": null,
+    "json_url": null,
+    "viewer_url": null,
+    "report_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/1/reports/report.xhtml",
+    "package_url": "/ESIMERKKI000000000B2/2022-12-31/ESEF/FI/1/package.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error_count": 0,
+    "inconsistency_count": 0,
+    "warning_count": 0
+   },
+   "relationships": {
+    "entity": {
+     "data": {
+      "type": "entity",
+      "id": "2"
+     }
+    }
+   }
+  },
+  {
+   "type": "filing",
+   "id": "4",
+   "attributes": {
+    "fxo_id": "UNKNOWN0000000000000-2022-12-31-ESEF-NO-0",
+    "country": "NO",
+    "period_end": "2022-12-31",
+    "date_added": "2023-06-11 09:30:00.000000",
+    "processed": "2023-06-11 10:00:00.000000",
+    "published": null,
+    "json_url": null,
+    "viewer_url": null,
+    "report_url": "/UNKNOWN0000000000000/2022-12-31/ESEF/NO/0/reports/report.xhtml",
+    "package_url": "/UNKNOWN0000000000000/2022-12-31/ESEF/NO/0/package.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error_count": 0,
+    "inconsistency_count": 0,
+    "warning_count": 0
+   },
+   "relationships": {
+    "entity": {
+     "data": {
+      "type": "entity",
+      "id": "9"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "type": "entity",
+   "id": "1",
+   "attributes": {
+    "identifier": "EXEMPEL00000000000A1",
+    "name": "Exempel AB"
+   }
+  },
+  {
+   "type": "entity",
+   "id": "2",
+   "attributes": {
+    "identifier": "ESIMERKKI000000000B2",
+    "name": "Esimerkki Oyj"
+   }
+  }
+ ],
+ "jsonapi": {
+  "version": "1.0"
+ },
+ "meta": {
+  "count": 4
+ }
+}

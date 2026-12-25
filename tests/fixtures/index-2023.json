@@ -1,0 +1,45 @@
+{
+ "data": [
+  {
+   "type": "filing",
+   "id": "5",
+   "attributes": {
+    "fxo_id": "EXEMPEL00000000000A1-2023-12-31-ESEF-SE-0",
+    "country": "SE",
+    "period_end": "2023-12-31",
+    "date_added": "2024-04-30 09:30:00.000000",
+    "processed": "2024-04-30 10:00:00.000000",
+    "published": "2024-03-18",
+    "json_url": "/EXEMPEL00000000000A1/2023-12-31/ESEF/SE/0/exempel.json",
+    "viewer_url": "/EXEMPEL00000000000A1/2023-12-31/ESEF/SE/0/reports/ixbrlviewer.html",
+    "report_url": "/EXEMPEL00000000000A1/2023-12-31/ESEF/SE/0/reports/report.xhtml",
+    "package_url": "/EXEMPEL00000000000A1/2023-12-31/ESEF/SE/0/package.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "error_count": 0,
+    "inconsistency_count": 0,
+    "warning_count": 0
+   },
+   "relationships": {
+    "entity": {
+     "data": {
+      "type": "entity",
+      "id": "1"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "type": "entity",
+   "id": "1",
+   "attributes": {
+    "identifier": "EXEMPEL00000000000A1",
+    "name": "Exempel AB"
+   }
+  }
+ ],
+ "meta": {
+  "count": 1
+ }
+}

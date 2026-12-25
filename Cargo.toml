@@ -1,0 +1,45 @@
+[package]
+name = "nordfilings"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Nordic company financial statements, normalised and traceable to the filed fact"
+license = "MIT"
+repository = "https://github.com/cesarsotovalero/nordfilings"
+readme = "README.md"
+keywords = ["xbrl", "esef", "finance", "nordic", "mcp"]
+categories = ["finance", "command-line-utilities"]
+
+[dependencies]
+anyhow = "1"
+axum = "0.8.9"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures = "0.3.34"
+reqwest = { version = "0.13.5", features = ["gzip"] }
+rmcp = { version = "3.17.0", features = ["transport-io"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }
+rust_decimal = { version = "1.43.0", features = ["serde"] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "signal", "time"] }
+toml = "1.2.3"
+tower-http = { version = "0.7.1", features = ["fs", "compression-gzip", "trace"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+zstd = "0.14.6"
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+rmcp = { version = "3.17.0", features = ["client"] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[profile.release]
+lto = "thin"
+strip = true

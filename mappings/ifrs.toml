@@ -1,0 +1,461 @@
+# Mapping from IFRS taxonomy concepts to the nordfilings chart of accounts.
+#
+# This file is data, not code, so that a finance reader can review it. Bump
+# `version` on every change: each stored value records the version that produced it.
+#
+# items     One line of the canonical statements. `concepts` are tried in order and the
+#           first one the filing reports wins. If none is reported, `formula` is used.
+#           A formula needs every input except those marked `optional`.
+# checks    Accounting identities. The weighted terms of a variant must sum to zero,
+#           within the rounding the filer declared. A check passes if any variant passes.
+
+version = "2026.12.1"
+
+# ---------------------------------------------------------------- Income statement
+
+[[items]]
+id = "revenue"
+label = "Revenue"
+statement = "income"
+period = "duration"
+concepts = [
+  { name = "ifrs-full:Revenue" },
+  { name = "ifrs-full:RevenueFromContractsWithCustomers", note = "Only revenue from contracts with customers is tagged" },
+]
+
+[[items]]
+id = "cost_of_sales"
+label = "Cost of sales"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:CostOfSales" }]
+
+[[items]]
+id = "gross_profit"
+label = "Gross profit"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:GrossProfit" }]
+
+[[items]]
+id = "ebitda"
+label = "EBITDA"
+statement = "income"
+period = "duration"
+note = "Operating profit plus depreciation and amortisation. Not adjusted for one-off items."
+formula = [
+  { item = "operating_profit", weight = 1 },
+  { item = "depreciation_amortisation", weight = 1 },
+]
+
+[[items]]
+id = "depreciation_amortisation"
+label = "Depreciation and amortisation"
+statement = "income"
+period = "duration"
+concepts = [
+  { name = "ifrs-full:DepreciationAndAmortisationExpense" },
+  { name = "ifrs-full:AdjustmentsForDepreciationAndAmortisationExpense", note = "Taken from the cash flow statement" },
+  { name = "ifrs-full:DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", note = "Includes impairment" },
+  { name = "ifrs-full:AdjustmentsForDepreciationAndAmortisationExpenseAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", note = "Taken from the cash flow statement and includes impairment" },
+]
+
+[[items]]
+id = "operating_profit"
+label = "Operating profit (EBIT)"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLossFromOperatingActivities" }]
+
+[[items]]
+id = "profit_before_tax"
+label = "Profit before tax"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLossBeforeTax" }]
+
+[[items]]
+id = "income_tax"
+label = "Income tax"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:IncomeTaxExpenseContinuingOperations" }]
+
+[[items]]
+id = "discontinued_profit"
+label = "Profit from discontinued operations"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLossFromDiscontinuedOperations" }]
+
+[[items]]
+id = "net_profit"
+label = "Net profit"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLoss" }]
+
+[[items]]
+id = "net_profit_owners"
+label = "Net profit, owners of the parent"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLossAttributableToOwnersOfParent" }]
+
+[[items]]
+id = "net_profit_minority"
+label = "Net profit, non-controlling interests"
+statement = "income"
+period = "duration"
+concepts = [{ name = "ifrs-full:ProfitLossAttributableToNoncontrollingInterests" }]
+
+[[items]]
+id = "eps_basic"
+label = "Earnings per share, basic"
+statement = "income"
+period = "duration"
+unit = "per_share"
+concepts = [{ name = "ifrs-full:BasicEarningsLossPerShare" }, { name = "ifrs-full:BasicEarningsLossPerShareFromContinuingOperations", note = "Continuing operations only" }]
+
+[[items]]
+id = "eps_diluted"
+label = "Earnings per share, diluted"
+statement = "income"
+period = "duration"
+unit = "per_share"
+concepts = [{ name = "ifrs-full:DilutedEarningsLossPerShare" }, { name = "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations", note = "Continuing operations only" }]
+
+# ---------------------------------------------------------------- Balance sheet
+
+[[items]]
+id = "noncurrent_assets"
+label = "Non-current assets"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:NoncurrentAssets" }]
+
+[[items]]
+id = "inventories"
+label = "Inventories"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:Inventories" }]
+
+[[items]]
+id = "trade_receivables"
+label = "Trade receivables"
+statement = "balance"
+period = "instant"
+concepts = [
+  { name = "ifrs-full:CurrentTradeReceivables" },
+  { name = "ifrs-full:TradeAndOtherCurrentReceivables", note = "Includes other current receivables" },
+]
+
+[[items]]
+id = "cash"
+label = "Cash and cash equivalents"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:CashAndCashEquivalents" }]
+
+[[items]]
+id = "current_assets"
+label = "Current assets"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:CurrentAssets" }]
+
+[[items]]
+id = "held_for_sale_assets"
+label = "Assets held for sale"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:NoncurrentAssetsOrDisposalGroupsClassifiedAsHeldForSale" }]
+
+[[items]]
+id = "total_assets"
+label = "Total assets"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:Assets" }]
+
+[[items]]
+id = "equity_owners"
+label = "Equity, owners of the parent"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:EquityAttributableToOwnersOfParent" }]
+
+[[items]]
+id = "equity_minority"
+label = "Equity, non-controlling interests"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:NoncontrollingInterests" }]
+
+[[items]]
+id = "total_equity"
+label = "Total equity"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:Equity" }]
+
+[[items]]
+id = "borrowings_noncurrent"
+label = "Non-current borrowings"
+statement = "balance"
+period = "instant"
+concepts = [
+  { name = "ifrs-full:LongtermBorrowings" },
+  { name = "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings" },
+]
+
+[[items]]
+id = "leases_noncurrent"
+label = "Non-current lease liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:NoncurrentLeaseLiabilities" }]
+
+[[items]]
+id = "noncurrent_liabilities"
+label = "Non-current liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:NoncurrentLiabilities" }]
+
+[[items]]
+id = "borrowings_current"
+label = "Current borrowings"
+statement = "balance"
+period = "instant"
+concepts = [
+  { name = "ifrs-full:CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings" },
+  { name = "ifrs-full:ShorttermBorrowings" },
+  { name = "ifrs-full:CurrentPortionOfLongtermBorrowings", note = "Only the current portion of long-term borrowings is tagged" },
+]
+
+[[items]]
+id = "leases_current"
+label = "Current lease liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:CurrentLeaseLiabilities" }]
+
+[[items]]
+id = "trade_payables"
+label = "Trade payables"
+statement = "balance"
+period = "instant"
+concepts = [
+  { name = "ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers" },
+  { name = "ifrs-full:TradeAndOtherCurrentPayables", note = "Includes other current payables" },
+]
+
+[[items]]
+id = "current_liabilities"
+label = "Current liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:CurrentLiabilities" }]
+
+[[items]]
+id = "held_for_sale_liabilities"
+label = "Liabilities held for sale"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:LiabilitiesIncludedInDisposalGroupsClassifiedAsHeldForSale" }]
+
+[[items]]
+id = "total_liabilities"
+label = "Total liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:Liabilities" }]
+
+[[items]]
+id = "equity_and_liabilities"
+label = "Total equity and liabilities"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:EquityAndLiabilities" }]
+
+[[items]]
+id = "net_debt"
+label = "Net debt"
+statement = "balance"
+period = "instant"
+note = "Borrowings plus lease liabilities less cash. Needs both borrowings lines to be tagged."
+formula = [
+  { item = "borrowings_noncurrent", weight = 1 },
+  { item = "borrowings_current", weight = 1 },
+  { item = "leases_noncurrent", weight = 1, optional = true },
+  { item = "leases_current", weight = 1, optional = true },
+  { item = "cash", weight = -1 },
+]
+
+[[items]]
+id = "trade_working_capital"
+label = "Trade working capital"
+statement = "balance"
+period = "instant"
+note = "Inventories plus trade receivables less trade payables."
+formula = [
+  { item = "inventories", weight = 1, optional = true },
+  { item = "trade_receivables", weight = 1 },
+  { item = "trade_payables", weight = -1 },
+]
+
+# ---------------------------------------------------------------- Cash flow statement
+
+[[items]]
+id = "operating_cash_flow"
+label = "Cash flow from operations"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:CashFlowsFromUsedInOperatingActivities" }]
+
+[[items]]
+id = "capex_tangible"
+label = "Purchase of property, plant and equipment"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities" }]
+
+[[items]]
+id = "capex_intangible"
+label = "Purchase of intangible assets"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities" }]
+
+[[items]]
+id = "capex"
+label = "Capital expenditure"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets" }]
+formula = [
+  { item = "capex_tangible", weight = 1 },
+  { item = "capex_intangible", weight = 1, optional = true },
+]
+
+[[items]]
+id = "investing_cash_flow"
+label = "Cash flow from investing"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:CashFlowsFromUsedInInvestingActivities" }]
+
+[[items]]
+id = "dividends_paid"
+label = "Dividends paid"
+statement = "cash_flow"
+period = "duration"
+concepts = [
+  { name = "ifrs-full:DividendsPaidClassifiedAsFinancingActivities" },
+  { name = "ifrs-full:DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", note = "Paid to owners of the parent only" },
+]
+
+[[items]]
+id = "financing_cash_flow"
+label = "Cash flow from financing"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:CashFlowsFromUsedInFinancingActivities" }]
+
+[[items]]
+id = "fx_effect"
+label = "Exchange rate effect on cash"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:EffectOfExchangeRateChangesOnCashAndCashEquivalents" }]
+
+[[items]]
+id = "net_change_before_fx"
+label = "Change in cash before exchange rates"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:IncreaseDecreaseInCashAndCashEquivalentsBeforeEffectOfExchangeRateChanges" }]
+
+[[items]]
+id = "net_change_in_cash"
+label = "Change in cash"
+statement = "cash_flow"
+period = "duration"
+concepts = [{ name = "ifrs-full:IncreaseDecreaseInCashAndCashEquivalents" }]
+
+[[items]]
+id = "free_cash_flow"
+label = "Free cash flow"
+statement = "cash_flow"
+period = "duration"
+note = "Cash flow from operations less capital expenditure, before lease repayments."
+formula = [
+  { item = "operating_cash_flow", weight = 1 },
+  { item = "capex", weight = -1 },
+]
+
+# ---------------------------------------------------------------- Accounting identities
+
+[[checks]]
+id = "balance_total"
+label = "Total assets equal total equity and liabilities"
+variants = [
+  [{ item = "total_assets", weight = 1 }, { item = "equity_and_liabilities", weight = -1 }],
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "total_liabilities", weight = -1 }],
+]
+
+[[checks]]
+id = "liability_split"
+label = "Total assets equal equity plus non-current and current liabilities"
+variants = [
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }],
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1 }],
+]
+
+[[checks]]
+id = "asset_split"
+label = "Total assets equal non-current plus current assets"
+variants = [
+  [{ item = "total_assets", weight = 1 }, { item = "noncurrent_assets", weight = -1 }, { item = "current_assets", weight = -1 }],
+  [{ item = "total_assets", weight = 1 }, { item = "noncurrent_assets", weight = -1 }, { item = "current_assets", weight = -1 }, { item = "held_for_sale_assets", weight = -1 }],
+]
+
+[[checks]]
+id = "equity_split"
+label = "Total equity equals owners' equity plus non-controlling interests"
+variants = [
+  [{ item = "total_equity", weight = 1 }, { item = "equity_owners", weight = -1 }, { item = "equity_minority", weight = -1 }],
+]
+
+[[checks]]
+id = "gross_profit"
+label = "Gross profit equals revenue less cost of sales"
+variants = [
+  [{ item = "gross_profit", weight = 1 }, { item = "revenue", weight = -1 }, { item = "cost_of_sales", weight = 1 }],
+]
+
+[[checks]]
+id = "tax_bridge"
+label = "Net profit equals profit before tax less income tax"
+variants = [
+  [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }],
+  [{ item = "net_profit", weight = 1 }, { item = "profit_before_tax", weight = -1 }, { item = "income_tax", weight = 1 }, { item = "discontinued_profit", weight = -1 }],
+]
+
+[[checks]]
+id = "profit_split"
+label = "Net profit equals the share of owners plus non-controlling interests"
+variants = [
+  [{ item = "net_profit", weight = 1 }, { item = "net_profit_owners", weight = -1 }, { item = "net_profit_minority", weight = -1 }],
+]
+
+[[checks]]
+id = "cash_flow"
+label = "Operating, investing and financing cash flows add up to the change in cash"
+variants = [
+  [{ item = "net_change_before_fx", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }],
+  [{ item = "net_change_in_cash", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }],
+  [{ item = "net_change_in_cash", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }, { item = "fx_effect", weight = -1 }],
+]
