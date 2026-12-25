@@ -1,10 +1,11 @@
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use chrono::{Datelike, Local, NaiveDate};
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use tracing_subscriber::EnvFilter;
 
@@ -45,7 +46,7 @@ enum Command {
         years: usize,
         /// Only use filings known on this day.
         #[arg(long)]
-        as_of: Option<NaiveDate>,
+        as_of: Option<Date>,
         #[arg(long, value_enum, default_value_t = Format::Table)]
         format: Format,
     },
@@ -56,9 +57,9 @@ enum Command {
         /// Item id, such as revenue or net_debt.
         item: String,
         /// Last day of the fiscal year.
-        period_end: NaiveDate,
+        period_end: Date,
         #[arg(long)]
-        as_of: Option<NaiveDate>,
+        as_of: Option<Date>,
         #[arg(long)]
         json: bool,
     },
@@ -122,6 +123,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .with_writer(io::stderr)
+        .with_ansi(io::stderr().is_terminal())
         .with_target(false)
         .init();
 
@@ -129,7 +131,7 @@ async fn main() -> Result<()> {
     let mapping = Mapping::ifrs();
     match cli.command {
         Command::Sync(args) => {
-            let this_year = Local::now().year();
+            let this_year = i32::from(ZonedDateTime::now().year());
             let scope = Scope {
                 years: match args.year.is_empty() {
                     true => (this_year - 2..=this_year).rev().collect(),
@@ -382,13 +384,9 @@ fn print_quality(q: &Quality) -> Result<()> {
         "{} filings, {} with checks that could run, {} pass all of them\n",
         q.filings, q.checked, q.clean
     )?;
-    for c in &q.checks {
+    for c in q.checks.iter().filter(|c| c.passed + c.failed > 0) {
         let run = c.passed + c.failed;
-        let share = if run == 0 {
-            0.0
-        } else {
-            100.0 * f64::from(c.passed) / f64::from(run)
-        };
+        let share = 100.0 * f64::from(c.passed) / f64::from(run);
         writeln!(out, "{share:5.1}%  {:5} of {run:5}  {}", c.passed, c.label)?;
     }
     Ok(())

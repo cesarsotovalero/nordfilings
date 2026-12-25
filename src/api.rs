@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_http::compression::CompressionLayer;
@@ -104,7 +104,7 @@ async fn companies(State(app): State<App>, Query(f): Query<CompanyFilter>) -> An
 
 #[derive(Deserialize)]
 struct StatementFilter {
-    as_of: Option<NaiveDate>,
+    as_of: Option<Date>,
     years: Option<usize>,
 }
 
@@ -123,7 +123,7 @@ async fn statements(
 
 async fn explain(
     State(app): State<App>,
-    UrlPath((id, item, period_end)): UrlPath<(String, String, NaiveDate)>,
+    UrlPath((id, item, period_end)): UrlPath<(String, String, Date)>,
     Query(f): Query<StatementFilter>,
 ) -> Answer<impl Serialize> {
     ask(app, move |store, mapping| {
