@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -11,15 +11,15 @@ use crate::oim::Fact;
 
 /// A fiscal year is 52 or 53 weeks or 12 months.
 /// shortcut: longer or shorter transition years are left out, add them when a user needs one.
-const YEAR_DAYS: std::ops::RangeInclusive<i64> = 350..=380;
+const YEAR_DAYS: std::ops::RangeInclusive<i32> = 350..=380;
 /// A duration counts as a reported year only if it carries this many mapped items.
 const MIN_ITEMS: usize = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Value {
     pub item: String,
-    pub start: Option<NaiveDate>,
-    pub end: NaiveDate,
+    pub start: Option<Date>,
+    pub end: Date,
     pub unit: String,
     /// `None` when the filing reports contradicting values for the same concept.
     pub amount: Option<Decimal>,
@@ -46,7 +46,7 @@ pub enum Origin {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckResult {
     pub check: String,
-    pub end: NaiveDate,
+    pub end: Date,
     pub passed: bool,
     pub difference: Decimal,
     pub tolerance: Decimal,
@@ -113,17 +113,17 @@ fn mapped_concepts(mapping: &Mapping) -> HashMap<&str, &Item> {
 }
 
 /// The years a filing reports, as end date to start date.
-fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<NaiveDate, NaiveDate> {
+fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
     let mapped = mapped_concepts(mapping);
-    let mut items: BTreeMap<(NaiveDate, NaiveDate), BTreeSet<&str>> = BTreeMap::new();
+    let mut items: BTreeMap<(Date, Date), BTreeSet<&str>> = BTreeMap::new();
     for fact in facts {
         if let (Some(start), Some(item)) = (fact.start, mapped.get(fact.concept.as_str()))
-            && YEAR_DAYS.contains(&((fact.end - start).num_days() + 1))
+            && YEAR_DAYS.contains(&(days_between(start, fact.end) + 1))
         {
             items.entry((fact.end, start)).or_default().insert(&item.id);
         }
     }
-    let mut years: BTreeMap<NaiveDate, (NaiveDate, usize)> = BTreeMap::new();
+    let mut years: BTreeMap<Date, (Date, usize)> = BTreeMap::new();
     for ((end, start), found) in items {
         let n = found.len();
         if n >= MIN_ITEMS && years.get(&end).is_none_or(|&(_, best)| n > best) {
@@ -133,7 +133,11 @@ fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<NaiveDate, NaiveD
     years.into_iter().map(|(end, (start, _))| (end, start)).collect()
 }
 
-type PeriodKey = (Option<NaiveDate>, NaiveDate);
+fn days_between(start: Date, end: Date) -> i32 {
+    start.duration_until(end).as_hours() as i32 / 24
+}
+
+type PeriodKey = (Option<Date>, Date);
 
 /// The facts of a filing that the mapping can use, indexed by concept and period.
 struct Book<'a> {
@@ -175,8 +179,8 @@ impl<'a> Book<'a> {
 
 struct Year<'a> {
     book: &'a Book<'a>,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
     /// `None` marks an item that was looked for and not found.
     values: BTreeMap<String, Option<Value>>,
 }
@@ -252,7 +256,7 @@ fn consistent(facts: &[&Fact]) -> bool {
     low <= high
 }
 
-fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: NaiveDate) -> Vec<CheckResult> {
+fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: Date) -> Vec<CheckResult> {
     let mut results = Vec::new();
     for check in &mapping.checks {
         let tried: Vec<CheckResult> = check
@@ -270,12 +274,7 @@ fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: NaiveDat
 }
 
 /// Returns `None` when the filing does not report every item of the identity.
-fn evaluate(
-    check: &str,
-    terms: &[Term],
-    values: &BTreeMap<String, Value>,
-    end: NaiveDate,
-) -> Option<CheckResult> {
+fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: Date) -> Option<CheckResult> {
     let (mut difference, mut tolerance) = (Decimal::ZERO, Decimal::ZERO);
     let mut parts = Vec::new();
     for term in terms {
@@ -309,7 +308,7 @@ fn evaluate(
 mod tests {
     use super::*;
 
-    fn date(s: &str) -> NaiveDate {
+    fn date(s: &str) -> Date {
         s.parse().unwrap()
     }
 

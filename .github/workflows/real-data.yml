@@ -1,0 +1,47 @@
+name: Real data
+
+# Reads real annual reports, so that a change to the parser or the rules shows its effect.
+on:
+  pull_request:
+    paths: ["src/**", "mappings/**", ".github/workflows/real-data.yml"]
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  esef:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release --locked
+      - name: Read 300 reports
+        run: target/release/nordfilings sync --year 2024 --limit 300
+      - name: Data quality
+        run: target/release/nordfilings quality | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tags the rules do not use
+        run: target/release/nordfilings unmapped --limit 60
+      - name: Inspect
+        if: always()
+        run: |
+          curl -s 'https://filings.xbrl.org/api/filings?page%5Bsize%5D=1&include=entity' | head -c 3000; echo
+          sqlite3 data/nordfilings.db "select f.known_basis, c.country, count(*), sum(raw_hash is not null), sum(currency is not null) from filing f join company c on c.id=company_id group by 1,2"
+          sqlite3 data/nordfilings.db "select f.id, c.name, f.json_url from filing f join company c on c.id=company_id where raw_hash is not null and currency is null limit 20"
+          target/release/nordfilings quality --json | jq -c '.failures[] | [.company.name,.company.country,.period_end,.id,.difference,.tolerance,.hint]'
+          target/release/nordfilings quality --json | jq -c '.coverage[] | [.item,.filings]'
+          sqlite3 data/nordfilings.db "select f.viewer_url, x.id, x.concept, x.value, x.decimals, x.unit from fact x join filing f on f.id=x.filing_id where x.concept like '%:Revenue' limit 12"
+          sqlite3 data/nordfilings.db "select decimals, count(*) from fact group by 1"
+          sqlite3 data/nordfilings.db "select julianday(known_on)-julianday(period_end) as d, known_basis, count(*) from filing group by cast(d/30 as int),2"
+          du -sh data; ls -la data

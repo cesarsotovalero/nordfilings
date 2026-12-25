@@ -1,0 +1,121 @@
+# Architecture
+
+nordfilings is one Rust program with a React interface. It has no services to run besides itself, and its
+state is one folder: the raw filings and a SQLite file.
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    index["Yearly index<br/>filings.xbrl.org"] --> esef["esef.rs<br/>list and download"]
+    esef --> lake[("Raw filings<br/>named by SHA-256")]
+    esef --> oim["oim.rs<br/>read xBRL-JSON facts"]
+    oim --> normalise["normalise.rs<br/>map, compute, check"]
+    mapping["mappings/ifrs.toml<br/>versioned rules"] --> normalise
+    normalise --> store[("store.rs<br/>SQLite")]
+    store --> query["query.rs"]
+    query --> cli["Command line"]
+    query --> api["HTTP API"] --> web["React interface"]
+    query --> mcp["MCP server"] --> assistant["AI assistant"]
+```
+
+| Module | Job |
+| --- | --- |
+| `esef.rs` | Reads the yearly index and downloads reports, with retries |
+| `lake.rs` | Keeps each raw file once, compressed, named by its hash, and verifies the hash on reading |
+| `oim.rs` | Reads numeric facts from [xBRL-JSON](https://www.xbrl.org/Specification/xbrl-json/REC-2021-10-13/xbrl-json-REC-2021-10-13.html) |
+| `mapping.rs` | Loads and validates the rules |
+| `normalise.rs` | Picks fiscal years, maps tags, computes totals, runs the checks |
+| `store.rs` | Writes facts and derived values in one transaction per filing |
+| `query.rs` | Answers questions for the three front ends, so they cannot disagree |
+
+## Data model
+
+```mermaid
+erDiagram
+    company ||--o{ filing : files
+    filing ||--o{ fact : "contains, as filed"
+    filing ||--o{ value : "derived with a mapping version"
+    filing ||--o{ check_result : "derived with a mapping version"
+    company {
+        text id "LEI"
+        text name
+        text country
+    }
+    filing {
+        text id
+        date period_end
+        date known_on "when the numbers could first be read"
+        text known_basis "published or indexed"
+        text raw_hash "SHA-256 of the raw file"
+        text mapping_version
+    }
+    fact {
+        text id "element in the filed report"
+        text concept
+        date period_start
+        date period_end
+        text value "exact decimal"
+        int decimals "declared rounding"
+    }
+    value {
+        text item "canonical line"
+        date period_end
+        text amount
+        text margin "rounding"
+        json origin "tag and fact ids, or the formula"
+    }
+    check_result {
+        text check_id
+        bool passed
+        text difference
+        text tolerance
+    }
+```
+
+`fact` holds what was filed. `value` and `check_result` are derived from it, and `nordfilings rebuild` recreates
+them with the current rules without downloading anything.
+
+## Two dates on every number
+
+A number describes a period, and it became known on a day. Both are stored, because later reports change earlier
+years. A query for a past day uses only the filings known by then.
+
+```mermaid
+sequenceDiagram
+    participant R22 as 2022 report
+    participant S as Store
+    participant R23 as 2023 report
+    participant Q as Query for revenue 2022
+    R22->>S: March 2023: revenue 2022 is 1,000
+    Q->>S: as of December 2023
+    S-->>Q: 1,000
+    R23->>S: March 2024: revenue 2022 is 960, restated
+    Q->>S: as of today
+    S-->>Q: 960, marked as restated
+    Q->>S: as of December 2023
+    S-->>Q: still 1,000
+```
+
+`known_on` is the publication date when the index has one. Otherwise it is the day the index added the report,
+which can be months late. That never leaks a number into the past, but it can make a number appear later than it
+really did. Each filing says which of the two dates it uses.
+
+## Decisions
+
+**SQLite, not DuckDB.** The store holds a few hundred numbers per filing and answers lookups for one company at a
+time. SQLite does that in one file, compiles in seconds and runs everywhere. An analytical engine would earn its
+place once people scan all companies at once.
+
+**xBRL-JSON, not inline XBRL.** The index already converts each report with [Arelle](https://arelle.org), the
+reference processor. Reading its output avoids a second, weaker XBRL parser. The cost is that reports the index
+could not convert are missing, and `sync` counts them.
+
+**Rules are data.** `mappings/ifrs.toml` can be reviewed by someone who knows accounting and not Rust. Every stored
+filing records the version that produced its values.
+
+**Decimals, never floats.** Amounts are exact decimals in Rust, text in SQLite and strings in JSON. The interface
+turns them into floats only to draw and to show millions.
+
+**Missing is not zero.** A computed line needs all its required inputs. An optional input that is absent counts as
+zero, and the trace says so.

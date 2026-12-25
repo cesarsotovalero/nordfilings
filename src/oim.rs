@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
-use chrono::{Days, NaiveDate};
+use jiff::civil::Date;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,9 +20,9 @@ pub struct Fact {
     pub id: String,
     pub concept: String,
     /// First day of the period, or `None` for a balance at a point in time.
-    pub start: Option<NaiveDate>,
+    pub start: Option<Date>,
     /// Last day of the period, inclusive.
-    pub end: NaiveDate,
+    pub end: Date,
     pub unit: String,
     pub value: Decimal,
     /// Declared accuracy: -6 means correct to the nearest million. `None` means exact.
@@ -120,19 +120,19 @@ fn canonical_name(concept: &str, namespaces: &HashMap<String, String>) -> String
 }
 
 /// xBRL-JSON writes an end date as midnight at the start of the next day.
-fn read_period(text: &str) -> Result<(Option<NaiveDate>, NaiveDate)> {
-    let last_day = |s: &str| -> Result<NaiveDate> {
+fn read_period(text: &str) -> Result<(Option<Date>, Date)> {
+    let last_day = |s: &str| -> Result<Date> {
         let (date, time) = s.split_once('T').unwrap_or((s, "00:00:00"));
-        let date: NaiveDate = date.parse()?;
+        let date: Date = date.parse()?;
         if time.starts_with("00:00:00") {
-            date.checked_sub_days(Days::new(1)).context("date out of range")
+            Ok(date.yesterday()?)
         } else {
             Ok(date)
         }
     };
     match text.split_once('/') {
         Some((start, end)) => {
-            let start: NaiveDate = start.split('T').next().unwrap_or(start).parse()?;
+            let start: Date = start.split('T').next().unwrap_or(start).parse()?;
             let end = last_day(end)?;
             if end < start {
                 bail!("period ends before it starts: {text}");
@@ -147,7 +147,7 @@ fn read_period(text: &str) -> Result<(Option<NaiveDate>, NaiveDate)> {
 mod tests {
     use super::*;
 
-    fn date(s: &str) -> NaiveDate {
+    fn date(s: &str) -> Date {
         s.parse().unwrap()
     }
 

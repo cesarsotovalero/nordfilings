@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use chrono::NaiveDate;
 use http_body_util::BodyExt;
+use jiff::civil::Date;
 use nordfilings::esef::Client;
 use nordfilings::ingest::{Scope, Summary, rebuild, sync};
 use nordfilings::lake::Lake;
@@ -24,7 +24,7 @@ use tower::ServiceExt as _;
 const EXEMPEL: &str = "EXEMPEL00000000000A1";
 const ESIMERKKI: &str = "ESIMERKKI000000000B2";
 
-fn date(s: &str) -> NaiveDate {
+fn date(s: &str) -> Date {
     s.parse().unwrap()
 }
 
