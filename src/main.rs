@@ -13,7 +13,7 @@ use nordfilings::http::Http;
 use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway, sync_sweden};
 use nordfilings::lake::Lake;
 use nordfilings::mapping::Mapping;
-use nordfilings::query::{Explanation, Quality, Source, Statements};
+use nordfilings::query::{Explanation, Period, Quality, Source, Statements};
 use nordfilings::store::Store;
 use nordfilings::{api, esef, mcp, norway};
 
@@ -307,12 +307,12 @@ fn report(summary: Summary) -> Result<()> {
     Ok(())
 }
 
-/// Millions with one decimal, or the plain number for amounts per share.
-fn short(amount: Decimal, per_share: bool) -> String {
+/// Units of `step` with one decimal, or the plain number for amounts per share.
+fn short(amount: Decimal, step: u32, per_share: bool) -> String {
     if per_share {
         return amount.round_dp(2).to_string();
     }
-    let text = (amount / Decimal::from(1_000_000)).round_dp(1).to_string();
+    let text = (amount / Decimal::from(step)).round_dp(1).to_string();
     let (sign, digits) = text.strip_prefix('-').map_or(("", text.as_str()), |d| ("-", d));
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "0"));
     let mut grouped = String::new();
@@ -332,15 +332,38 @@ fn print_table(s: &Statements) -> Result<()> {
         "{} ({}), {}",
         s.company.name, s.company.country, s.company.id
     )?;
+    let small = s
+        .items
+        .iter()
+        .filter(|row| row.id == "revenue" || row.id == "total_assets")
+        .flat_map(|row| row.cells.iter().flatten().filter_map(|c| c.amount))
+        .all(|a| a < Decimal::from(100_000_000));
+    let (step, name) = if small {
+        (1_000, "Thousands")
+    } else {
+        (1_000_000, "Millions")
+    };
     writeln!(
         out,
-        "Millions, except per share. ! part of a failed check, * restated, ? contradicting facts\n"
+        "{name}, except per share. ! part of a failed check, * restated, ? contradicting facts\n"
     )?;
     write!(out, "{:42}", "")?;
     for p in &s.periods {
         write!(out, "{:>16}", format!("{} {}", p.end, p.currency))?;
     }
     writeln!(out)?;
+    let months = |p: &Period| {
+        let days = p.start?.duration_until(p.end).as_hours() / 24 + 1;
+        Some((days as f64 / 30.44).round() as i64).filter(|&m| m != 12)
+    };
+    if s.periods.iter().any(|p| months(p).is_some()) {
+        write!(out, "{:42}", "")?;
+        for p in &s.periods {
+            let length = months(p).map_or_else(String::new, |m| format!("{m} months"));
+            write!(out, "{length:>16}")?;
+        }
+        writeln!(out)?;
+    }
     let mut statement = None;
     for row in &s.items {
         if statement
@@ -363,7 +386,7 @@ fn print_table(s: &Statements) -> Result<()> {
                     };
                     let amount = c
                         .amount
-                        .map_or("?".into(), |a| short(a, row.id.starts_with("eps_")));
+                        .map_or("?".into(), |a| short(a, step, row.id.starts_with("eps_")));
                     format!("{amount}{mark}")
                 }
             };

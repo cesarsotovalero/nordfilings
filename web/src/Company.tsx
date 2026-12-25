@@ -1,7 +1,7 @@
 import { useParams, useSearchParams } from 'react-router'
 import { type Cell, type Filing, type ItemRow, type StatementId, type Statements, query, useApi } from './api'
 import { Columns } from './Columns'
-import { COUNTRIES, fiscalYear, idName, knownOn, millions, perShare, shortYear } from './format'
+import { COUNTRIES, type Scale, fiscalYear, idName, knownOn, perShare, scaleFor, scaled, shortYear } from './format'
 import { Trace } from './Trace'
 
 const STATEMENTS: Record<StatementId, string> = {
@@ -36,9 +36,10 @@ export function CompanyPage() {
   if (error) return <p role="alert">{error}</p>
   if (!data) return <p>Loading the statements.</p>
 
-  const revenue = data.items.find((i) => i.id === 'revenue')
-  const large = (revenue ?? data.items[0])?.cells.some((c) => Math.abs(Number(c?.amount ?? 0)) >= 1e9)
-  const digits = large ? 0 : 1
+  const sizes = data.items
+    .filter((i) => i.id === 'revenue' || i.id === 'total_assets')
+    .flatMap((i) => i.cells.map((c) => Number(c?.amount ?? 0)))
+  const scale = scaleFor(Math.max(...sizes))
 
   return (
     <>
@@ -58,13 +59,13 @@ export function CompanyPage() {
             {CHARTS.map((id) => data.items.find((i) => i.id === id))
               .filter((row): row is ItemRow => row !== undefined)
               .map((row) => (
-                <Columns key={row.id} row={row} periods={data.periods} digits={digits} />
+                <Columns key={row.id} row={row} periods={data.periods} scale={scale} />
               ))}
           </div>
           <div className={item && period ? 'split' : undefined}>
             <StatementTable
               data={data}
-              digits={digits}
+              scale={scale}
               selected={{ item, period }}
               onSelect={(item, period) => update({ item, period })}
             />
@@ -122,12 +123,12 @@ function Timeline({
 
 function StatementTable({
   data,
-  digits,
+  scale,
   selected,
   onSelect,
 }: {
   data: Statements
-  digits: 0 | 1
+  scale: Scale
   selected: { item: string | null; period: string | null }
   onSelect: (item: string, period: string) => void
 }) {
@@ -136,7 +137,7 @@ function StatementTable({
   return (
     <div className="statement">
       <p className="legend">
-        Millions of {[...currencies].join(' or ')}, except per share. Select a number to see where it comes from.
+        {scale.name} of {[...currencies].join(' or ')}, except per share. Select a number to see where it comes from.
         {marks.some((c) => c?.flagged) && (
           <span>
             <Mark kind="flagged" /> Part of a check that fails
@@ -183,7 +184,7 @@ function StatementTable({
                             {cell && (
                               <NumberButton
                                 cell={cell}
-                                text={row.id.startsWith('eps_') ? perShare(cell.amount) : millions(cell.amount, digits)}
+                                text={row.id.startsWith('eps_') ? perShare(cell.amount) : scaled(cell.amount, scale)}
                                 name={`${row.label}, ${fiscalYear(end)}`}
                                 selected={selected.item === row.id && selected.period === end}
                                 onClick={() => onSelect(row.id, end)}

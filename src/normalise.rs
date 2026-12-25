@@ -156,6 +156,12 @@ fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
         }
         years.extend(pick(&TRANSITION_DAYS, Some(last)));
     }
+    // The year before can have another length too, such as the first year of a company.
+    if let Some((_, start)) = years.first_key_value()
+        && let Ok(before) = start.yesterday()
+    {
+        years.extend(pick(&TRANSITION_DAYS, Some(before)));
+    }
     years
 }
 
@@ -355,7 +361,10 @@ mod tests {
 
     /// A fact for calendar year 2023, in millions of SEK with no decimals.
     fn fact(local: &str, millions: i64) -> Fact {
-        let concept = format!("ifrs-full:{local}");
+        let concept = match local.contains(':') {
+            true => local.to_owned(),
+            false => format!("ifrs-full:{local}"),
+        };
         let mapping = Mapping::bundled();
         let instant = mapping
             .items
@@ -450,6 +459,32 @@ mod tests {
     }
 
     #[test]
+    fn a_check_counts_a_heading_as_zero_only_where_the_rule_says_so() {
+        let mut facts = vec![
+            fact("se-gen-base:Nettoomsattning", 90),
+            fact("se-gen-base:Rorelseresultat", 10),
+            fact("se-gen-base:AretsResultat", 8),
+            fact("se-gen-base:Tillgangar", 100),
+            fact("se-gen-base:BundetEgetKapital", 60),
+            fact("se-gen-base:KortfristigaSkulder", 40),
+        ];
+        let split = |facts: &[Fact]| {
+            let checks = normalise(facts, &Mapping::bundled()).checks;
+            checks.into_iter().find(|c| c.check == "liability_split")
+        };
+        let check = split(&facts).unwrap();
+        assert!(check.passed);
+        assert_eq!(
+            check.items,
+            ["total_assets", "restricted_equity", "current_liabilities"]
+        );
+        facts[5] = fact("se-gen-base:KortfristigaSkulder", 20);
+        assert!(!split(&facts).unwrap().passed);
+        facts.remove(4);
+        assert!(split(&facts).is_none(), "other reports must tag every heading");
+    }
+
+    #[test]
     fn repeated_facts_use_the_most_precise_or_are_withheld() {
         let mut facts = base();
         let mut precise = fact("Revenue", 0);
@@ -488,17 +523,30 @@ mod tests {
         assert_eq!(amount(&n, "revenue"), millions(1000));
     }
 
+    /// The base facts, moved to another period.
+    fn period(from: &str, to: &str) -> Vec<Fact> {
+        let mut facts = base();
+        for f in &mut facts {
+            f.id = format!("{}-{from}", f.id);
+            f.start = f.start.map(|_| date(from));
+            f.end = date(to);
+        }
+        facts
+    }
+
+    #[test]
+    fn a_long_first_year_is_kept_next_to_a_full_year() {
+        let mut facts = period("2024-07-01", "2025-06-30");
+        facts.extend(period("2023-02-16", "2024-06-30"));
+        facts.extend(period("2023-02-16", "2023-06-30"));
+        let n = normalise(&facts, &Mapping::bundled());
+        let years: BTreeSet<_> = n.values.iter().map(|v| (v.start.unwrap(), v.end)).collect();
+        let expected = [("2023-02-16", "2024-06-30"), ("2024-07-01", "2025-06-30")];
+        assert_eq!(years, expected.map(|(from, to)| (date(from), date(to))).into());
+    }
+
     #[test]
     fn an_interim_report_gives_no_values() {
-        let period = |from: &str, to: &str| {
-            let mut facts = base();
-            for f in &mut facts {
-                f.id = format!("{}-{from}", f.id);
-                f.start = f.start.map(|_| date(from));
-                f.end = date(to);
-            }
-            facts
-        };
         let mut facts = period("2024-01-01", "2024-06-30");
         facts.extend(period("2023-01-01", "2023-12-31"));
         let n = normalise(&facts, &Mapping::bundled());

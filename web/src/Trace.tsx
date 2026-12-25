@@ -61,7 +61,7 @@ function Steps({ e, onSelect }: { e: Explanation; onSelect: (item: string) => vo
           </li>
         ) : (
           <li>
-            <h3>{e.filing.viewer_url ? 'Tagged in the report as' : 'Registered as'}</h3>
+            <h3>{e.filing.known_basis === 'registered' ? 'Registered as' : 'Tagged in the report as'}</h3>
             <p className="concept">{e.source.concept}</p>
             {e.source.note && <p>{e.source.note}.</p>}
             <ul className="facts">

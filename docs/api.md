@@ -14,7 +14,8 @@ There is no sign-in and no rate limit, so put a proxy in front before you expose
 | `/api/mapping` | The rules in use |
 | `/api/health` | `{"status": "ok", "version": "..."}` |
 
-A company id is its LEI, or `NO-` and the organisation number for companies from the Norwegian register.
+A company id is its LEI, or a country and an organisation number for companies from
+a national register, such as `NO-923609016` or `SE-559000-0000`.
 
 `as_of` limits an answer to the filings known on that day. Item ids are the ones in
 [`mappings/statements.toml`](../mappings/statements.toml).

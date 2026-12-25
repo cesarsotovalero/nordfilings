@@ -11,6 +11,7 @@ cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test
 cd web && npm run lint && npm test && npm run build
 cargo run -- sync --company "part of a name" --year 2024   # needs filings.xbrl.org
 cargo run -- sync-norway --name "part of a name"             # needs data.brreg.no
+cargo run -- sync-sweden 51_6.zip                           # a weekly file from Bolagsverket
 cargo run -- serve                                          # API and web/dist on 127.0.0.1:8080
 ```
 
@@ -36,5 +37,5 @@ cargo run -- serve                                          # API and web/dist o
 - Amounts are `Decimal` in Rust and strings in JSON. No floats outside the interface.
 - Bump `version` in the mapping whenever the file changes.
 - Queries belong in `src/query.rs`, so that the command line, API and MCP server give the same answer.
-- No personal data. Norwegian sole proprietors, board members and owners are never read.
+- No personal data. Sole proprietors, board members, auditors and owners are never read into the store.
 - Public data only. Do not commit real filings. Fixtures are made up.

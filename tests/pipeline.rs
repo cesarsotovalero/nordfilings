@@ -1,5 +1,6 @@
 //! Runs the whole pipeline against a local copy of the index with made-up filings.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use axum::Router;
@@ -8,7 +9,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use jiff::civil::Date;
 use nordfilings::http::Http;
-use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway};
+use nordfilings::ingest::{Scope, Summary, rebuild, sync_esef, sync_norway, sync_sweden};
 use nordfilings::lake::Lake;
 use nordfilings::mapping::Mapping;
 use nordfilings::query::{Cell, Source, Statements};
@@ -312,6 +313,80 @@ async fn reads_private_companies_from_the_norwegian_register() {
             .ends_with("/aarsregnskap/kopi/000000001/2024")
     );
     assert_eq!(store.quality(&mapping, None, 10).unwrap().clean, 2);
+}
+
+/// A zip file whose entries all carry the same date.
+fn zip_file(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let date = zip::DateTime::from_date_and_time(2026, 5, 4, 2, 0, 0).unwrap();
+    let options = zip::write::SimpleFileOptions::default().last_modified_time(date);
+    for (name, bytes) in entries {
+        archive.start_file(*name, options).unwrap();
+        archive.write_all(bytes).unwrap();
+    }
+    archive.finish().unwrap().into_inner()
+}
+
+#[test]
+fn reads_private_companies_from_a_swedish_weekly_file() {
+    let report = include_bytes!("fixtures/exempel-ab-2025.xhtml");
+    let audit = br#"<html xmlns="http://www.w3.org/1999/xhtml"><body>Revisor Revisorsson</body></html>"#;
+    let other = String::from_utf8(report.to_vec())
+        .unwrap()
+        .replace("/gaap/k2/", "/gaap/other/");
+    let package = zip_file(&[("a.xhtml", audit), ("b.xhtml", report)]);
+    let week = zip_file(&[
+        ("5590000000_2025-12-31.zip", &package),
+        ("5590000001_2025-12-31.zip", &zip_file(&[("c.xhtml", audit)])),
+        (
+            "5590000002_2025-12-31.zip",
+            &zip_file(&[("d.xhtml", other.as_bytes())]),
+        ),
+        ("7690000000_2025-12-31.zip", &package),
+        ("broken.zip", b"not a zip file"),
+    ]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("18_1.zip");
+    std::fs::write(&file, week).unwrap();
+    let mut store = Store::open(&dir.path().join("test.db")).unwrap();
+    let (lake, mapping) = (Lake::new(dir.path().join("lake")), Mapping::bundled());
+    let summary = sync_sweden(std::slice::from_ref(&file), &lake, &mut store, &mapping).unwrap();
+    assert_eq!((summary.listed, summary.new), (1, 1));
+    assert_eq!(
+        summary.without_data, 2,
+        "an auditor's report alone, and an association, which is not a limited company"
+    );
+    assert_eq!(summary.failed, ["5590000002_2025-12-31.zip", "broken.zip"]);
+    let again = sync_sweden(std::slice::from_ref(&file), &lake, &mut store, &mapping).unwrap();
+    assert_eq!((again.new, again.already_stored), (0, 1));
+
+    for text in ["559000-0000", "5590000000", "SE-559000-0000", "exempel"] {
+        let company = mcp::resolve(&store, text).unwrap();
+        assert_eq!(
+            (company.id.as_str(), company.name.as_str()),
+            ("SE-559000-0000", "Exempel AB")
+        );
+    }
+    let s = store
+        .statements(&mapping, "SE-559000-0000", None, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(s.filings[0].known_on, date("2026-05-04"));
+    let amount = |item, end| cell(&s, item, end).unwrap().amount;
+    assert_eq!(amount("revenue", "2025-12-31"), Some(Decimal::from(1_234_567)));
+    assert_eq!(
+        amount("untaxed_reserves", "2025-12-31"),
+        Some(Decimal::from(50_000))
+    );
+    assert_eq!(amount("net_profit", "2024-12-31"), Some(Decimal::from(-12_000)));
+    let revenue = store
+        .explain(&mapping, "SE-559000-0000", "revenue", date("2025-12-31"), None)
+        .unwrap()
+        .unwrap();
+    assert!(lake.get(&revenue.filing.raw_hash.unwrap()).unwrap() == report);
+    let quality = store.quality(&mapping, Some("SE"), 10).unwrap();
+    assert_eq!((quality.checked, quality.clean), (1, 1));
 }
 
 #[tokio::test]

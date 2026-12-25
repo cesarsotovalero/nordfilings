@@ -1,7 +1,7 @@
 import { useDeferredValue } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { type CompanyPage, query, useApi } from './api'
-import { COUNTRIES, fiscalYear, millions } from './format'
+import { COUNTRIES, SCALES, fiscalYear, scaled } from './format'
 
 const PAGE = 50
 
@@ -53,7 +53,7 @@ export function Companies() {
         <p>
           {q || country
             ? 'No company matches. Try part of the name, or all countries.'
-            : 'The store is empty. Run "nordfilings sync" or "nordfilings sync-norway" to download accounts.'}
+            : 'The store is empty. Fill it with "nordfilings sync", "sync-norway" or "sync-sweden".'}
         </p>
       )}
       {data && data.total > 0 && (
@@ -80,7 +80,7 @@ export function Companies() {
                     <td>{COUNTRIES[c.country] ?? c.country}</td>
                     <td>{c.period_end && fiscalYear(c.period_end)}</td>
                     <td>{c.currency}</td>
-                    <td className="number">{c.revenue && millions(c.revenue)}</td>
+                    <td className="number">{c.revenue && scaled(c.revenue, SCALES.medium)}</td>
                     <td className="number">
                       {c.operating_profit && Number(c.revenue) > 0
                         ? `${((100 * Number(c.operating_profit)) / Number(c.revenue)).toFixed(1).replace('-', '−')}%`

@@ -5,6 +5,7 @@
 | [filings.xbrl.org](https://filings.xbrl.org/docs/about) | Annual reports of listed companies in ESEF, collected from the national archives and converted to xBRL-JSON | "At present, there are no restrictions on the ways that the data can be used." Checked on 25 December 2026 |
 | [Regnskapsregisteret](https://www.brreg.no/bruke-data-fra-bronnoysundregistrene/datasett-og-api/arsregnskapsdata/), Norway | Key figures from the accounts of Norwegian companies, private ones included, for the last three years | [Norwegian Licence for Open Government Data (NLOD)](https://data.norge.no/nlod/no). Checked on 25 December 2026 |
 | [Enhetsregisteret](https://www.brreg.no/bruke-data-fra-bronnoysundregistrene/datasett-og-api/data-om-virksomheter/), Norway | Names and organisation numbers, used to pick companies | NLOD |
+| [Bolagsverket](https://vardefulla-datamangder.bolagsverket.se/arsredovisningar/), Sweden | Digital annual reports of Swedish companies, private ones included, in weekly files | [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Checked on 25 December 2026 |
 
 Contains data under the Norwegian Licence for Open Government Data (NLOD), distributed by the Brønnøysund Register
 Centre.
@@ -40,11 +41,29 @@ their accounts. Things to know:
 
 The PDF of the full accounts is linked from every number.
 
+## The Swedish register
+
+Bolagsverket publishes every annual report that was filed digitally, as Inline XBRL: a web page with tagged numbers.
+The weekly files have to be downloaded in a browser, because the site turns automated clients away. `nordfilings
+sync-sweden` then reads them. Files and reports it already has are skipped, so overlapping files do no harm. Things to know:
+
+- **Limited companies only.** Partnerships, associations and foundations are skipped.
+- **The accounts of one company.** The layouts K2, for small companies, and K3 are read. Group accounts have not been
+  seen yet, so a report with any other layout is refused and named in the summary.
+- **Dates.** The day a report was added to the weekly file counts as the day it became known.
+- **A heading without an amount is left out.** A check on the parts of the balance sheet therefore counts a missing
+  heading as zero. The statements still show it as empty.
+- **Exact numbers.** Many programs declare whole kronor as exact. Totals that are one krona off are flagged.
+- **Loans are not added up.** They are spread over many tags for banks, group companies and others, so borrowings and
+  net debt stay empty.
+- **Names of people.** A report names the board and the auditor. nordfilings reads the numbers and the company name
+  only, but the raw file in your data folder has the full text. The interface and the API never serve it.
+
 ## What is missing
 
 - **Reports the index could not process.** They are listed without data, and `sync` counts them.
 - **Other companies outside ESEF.** The rules cover regulated markets, so growth markets such as First North are out,
-  and so are private companies in Sweden, Denmark, Finland and Iceland. Their national registers are the next step.
+  and so are private companies in Denmark, Finland and Iceland. Their national registers are the next step.
 - **Company-specific tags.** Issuers may define their own tags. They are stored but not mapped. `nordfilings unmapped`
   lists them by how many filings use them.
 - **Text and breakdowns.** Notes, segments and equity components stay in the raw file and are not in the store.
