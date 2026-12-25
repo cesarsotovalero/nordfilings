@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use reqwest::StatusCode;
 use serde::Deserialize;
 
@@ -19,11 +19,11 @@ pub struct Listing {
     pub lei: String,
     pub company: String,
     pub country: String,
-    pub period_end: NaiveDate,
+    pub period_end: Date,
     /// The day the source published the report, where the source says so.
-    pub published: Option<NaiveDate>,
+    pub published: Option<Date>,
     /// The day the index picked the report up. Later than publication, sometimes by months.
-    pub added: NaiveDate,
+    pub added: Date,
     pub json_url: Option<String>,
     pub viewer_url: Option<String>,
     pub report_url: Option<String>,
@@ -187,7 +187,7 @@ fn parse_index(body: &[u8], base: &str) -> Result<Vec<Listing>> {
 }
 
 /// The date part of a timestamp such as `2024-03-15 10:20:30.123`.
-fn day(text: &Option<String>) -> Option<NaiveDate> {
+fn day(text: &Option<String>) -> Option<Date> {
     text.as_deref()?.get(..10)?.parse().ok()
 }
 

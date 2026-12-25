@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rust_decimal::Decimal;
 
@@ -263,6 +263,6 @@ pub(crate) fn optional_decimal(row: &Row, column: usize) -> rusqlite::Result<Opt
 }
 
 /// Dates are stored as ISO text, which sorts in date order.
-pub(crate) fn far_future() -> NaiveDate {
-    NaiveDate::from_ymd_opt(9999, 12, 31).expect("a valid date")
+pub(crate) fn far_future() -> Date {
+    Date::constant(9999, 12, 31)
 }
