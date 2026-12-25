@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::transport::stdio;
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
@@ -95,7 +95,7 @@ pub fn resolve(store: &Store, text: &str) -> Result<Company> {
     }
 }
 
-fn day(text: Option<&str>) -> Result<Option<NaiveDate>> {
+fn day(text: Option<&str>) -> Result<Option<Date>> {
     match text {
         Some(t) => {
             Ok(Some(t.parse().map_err(|_| {

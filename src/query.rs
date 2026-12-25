@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rusqlite::{OptionalExtension, Row, params};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -25,7 +25,7 @@ pub struct CompanyRow {
     #[serde(flatten)]
     pub company: Company,
     pub filings: u32,
-    pub period_end: Option<NaiveDate>,
+    pub period_end: Option<Date>,
     pub currency: Option<String>,
     pub revenue: Option<Decimal>,
     pub ebitda: Option<Decimal>,
@@ -42,8 +42,8 @@ pub struct CompanyPage {
 #[derive(Debug, Clone, Serialize)]
 pub struct Filing {
     pub id: String,
-    pub period_end: NaiveDate,
-    pub known_on: NaiveDate,
+    pub period_end: Date,
+    pub known_on: Date,
     /// `published` by the source, or `indexed` by filings.xbrl.org on that day.
     pub known_basis: String,
     pub viewer_url: Option<String>,
@@ -56,7 +56,7 @@ pub struct Filing {
 #[derive(Debug, Serialize)]
 pub struct Statements {
     pub company: Company,
-    pub as_of: Option<NaiveDate>,
+    pub as_of: Option<Date>,
     /// Newest first.
     pub periods: Vec<Period>,
     pub items: Vec<ItemRow>,
@@ -66,7 +66,7 @@ pub struct Statements {
 
 #[derive(Debug, Serialize)]
 pub struct Period {
-    pub end: NaiveDate,
+    pub end: Date,
     pub currency: String,
 }
 
@@ -97,8 +97,8 @@ pub struct Explanation {
     pub item: String,
     pub label: String,
     pub note: Option<String>,
-    pub period_start: Option<NaiveDate>,
-    pub period_end: NaiveDate,
+    pub period_start: Option<Date>,
+    pub period_end: Date,
     pub unit: String,
     pub amount: Option<Decimal>,
     /// Half the rounding step declared by the filer, added up over all inputs.
@@ -154,8 +154,8 @@ pub struct CheckOutcome {
 #[derive(Debug, Serialize)]
 pub struct Version {
     pub filing: String,
-    pub filing_period_end: NaiveDate,
-    pub known_on: NaiveDate,
+    pub filing_period_end: Date,
+    pub known_on: Date,
     pub amount: Option<Decimal>,
     pub restated: bool,
 }
@@ -200,7 +200,7 @@ pub struct Coverage {
 pub struct Failure {
     pub company: Company,
     pub filing: String,
-    pub period_end: NaiveDate,
+    pub period_end: Date,
     #[serde(flatten)]
     pub check: CheckOutcome,
 }
@@ -208,21 +208,21 @@ pub struct Failure {
 /// One filing's opinion about one number.
 struct Stored {
     filing: usize,
-    start: Option<NaiveDate>,
+    start: Option<Date>,
     unit: String,
     amount: Option<Decimal>,
     margin: Decimal,
     origin: Origin,
 }
 
-type ValueKey = (String, NaiveDate);
+type ValueKey = (String, Date);
 
 /// Everything known about a company up to a date, with filings in the order they became known.
 struct Ledger {
     company: Company,
     filings: Vec<Filing>,
     versions: BTreeMap<ValueKey, Vec<Stored>>,
-    failed: HashSet<(usize, NaiveDate, String)>,
+    failed: HashSet<(usize, Date, String)>,
 }
 
 impl Store {
@@ -261,7 +261,7 @@ impl Store {
             [&company.id],
             |r| r.get(0),
         )?;
-        let latest: Option<(String, String, NaiveDate)> = self
+        let latest: Option<(String, String, Date)> = self
             .db
             .query_row(
                 "SELECT f.id, f.currency, (SELECT MAX(period_end) FROM value WHERE filing_id = f.id) AS year
@@ -342,7 +342,7 @@ impl Store {
         Ok(filings)
     }
 
-    fn ledger(&self, company: &str, as_of: Option<NaiveDate>) -> Result<Option<Ledger>> {
+    fn ledger(&self, company: &str, as_of: Option<Date>) -> Result<Option<Ledger>> {
         let found = self
             .db
             .query_row(
@@ -380,7 +380,7 @@ impl Store {
             }
             let mut rows = checks.query([&filing.id])?;
             while let Some(r) = rows.next()? {
-                let end: NaiveDate = r.get(0)?;
+                let end: Date = r.get(0)?;
                 let items: Vec<String> = serde_json::from_str(&r.get::<_, String>(1)?)?;
                 failed.extend(items.into_iter().map(|item| (index, end, item)));
             }
@@ -399,13 +399,13 @@ impl Store {
         &self,
         mapping: &Mapping,
         company: &str,
-        as_of: Option<NaiveDate>,
+        as_of: Option<Date>,
         years: Option<usize>,
     ) -> Result<Option<Statements>> {
         let Some(ledger) = self.ledger(company, as_of)? else {
             return Ok(None);
         };
-        let ends: BTreeSet<NaiveDate> = ledger.versions.keys().map(|&(_, end)| end).collect();
+        let ends: BTreeSet<Date> = ledger.versions.keys().map(|&(_, end)| end).collect();
         let periods: Vec<Period> = ends
             .into_iter()
             .rev()
@@ -455,8 +455,8 @@ impl Store {
         mapping: &Mapping,
         company: &str,
         item: &str,
-        period_end: NaiveDate,
-        as_of: Option<NaiveDate>,
+        period_end: Date,
+        as_of: Option<Date>,
     ) -> Result<Option<Explanation>> {
         let (Some(definition), Some(ledger)) = (mapping.item(item), self.ledger(company, as_of)?) else {
             return Ok(None);
@@ -542,7 +542,7 @@ impl Store {
         &self,
         mapping: &Mapping,
         filing: &str,
-        end: NaiveDate,
+        end: Date,
     ) -> Result<Vec<(Vec<String>, CheckOutcome)>> {
         let mut query = self.db.prepare(
             "SELECT items, check_id, passed, difference, tolerance, hint
@@ -682,7 +682,7 @@ impl Ledger {
     /// A company can change its reporting currency. The latest filing that covers a year
     /// decides the currency of that year, so one column never mixes two currencies.
     fn keep_latest_currency(&mut self) {
-        let mut currency: HashMap<NaiveDate, (usize, String)> = HashMap::new();
+        let mut currency: HashMap<Date, (usize, String)> = HashMap::new();
         for ((_, end), versions) in &self.versions {
             for v in versions {
                 let code = currency_of(&v.unit);
@@ -704,7 +704,7 @@ impl Ledger {
         });
     }
 
-    fn currency(&self, end: NaiveDate) -> Option<&str> {
+    fn currency(&self, end: Date) -> Option<&str> {
         self.versions
             .iter()
             .find(|((_, e), _)| *e == end)
@@ -712,11 +712,11 @@ impl Ledger {
             .map(|v| currency_of(&v.unit))
     }
 
-    fn amount_in(&self, filing: usize, item: &str, end: NaiveDate) -> Option<Decimal> {
+    fn amount_in(&self, filing: usize, item: &str, end: Date) -> Option<Decimal> {
         self.version_in(filing, item, end)?.amount
     }
 
-    fn version_in(&self, filing: usize, item: &str, end: NaiveDate) -> Option<&Stored> {
+    fn version_in(&self, filing: usize, item: &str, end: Date) -> Option<&Stored> {
         self.versions
             .get(&(item.to_owned(), end))?
             .iter()
@@ -724,7 +724,7 @@ impl Ledger {
     }
 
     /// True if the number, or a number it is computed from, is part of a failed check.
-    fn is_flagged(&self, filing: usize, end: NaiveDate, item: &str, value: &Stored) -> bool {
+    fn is_flagged(&self, filing: usize, end: Date, item: &str, value: &Stored) -> bool {
         if self.failed.contains(&(filing, end, item.to_owned())) {
             return true;
         }
