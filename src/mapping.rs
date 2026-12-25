@@ -59,9 +59,20 @@ pub enum UnitKind {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConceptRule {
+    /// A filed concept. The prefix `*` stands for the tags that companies define themselves.
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+
+impl ConceptRule {
+    fn covers(&self, concept: &str) -> bool {
+        self.name == concept
+            || self
+                .name
+                .strip_prefix("*:")
+                .is_some_and(|name| concept.split_once(':').is_some_and(|(_, local)| local == name))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -95,6 +106,13 @@ impl Mapping {
 
     pub fn item(&self, id: &str) -> Option<&Item> {
         self.items.iter().find(|i| i.id == id)
+    }
+
+    /// The rule that reads a filed concept, and the item it belongs to.
+    pub fn rule(&self, concept: &str) -> Option<(&ConceptRule, &Item)> {
+        self.items
+            .iter()
+            .find_map(|i| Some((i.concepts.iter().find(|c| c.covers(concept))?, i)))
     }
 
     fn validate(&self) -> Result<()> {
@@ -147,6 +165,16 @@ mod tests {
         let mapping = Mapping::parse(BUNDLED).unwrap();
         assert!(mapping.item("revenue").is_some());
         assert!(!mapping.checks.is_empty());
+    }
+
+    #[test]
+    fn a_star_covers_the_own_tags_of_companies() {
+        let mapping = Mapping::bundled();
+        let item = |concept: &str| mapping.rule(concept).map(|(_, item)| item.id.as_str());
+        assert_eq!(item("ifrs-full:Revenue"), Some("revenue"));
+        assert_eq!(item("EXE:HybridCapital"), Some("equity_hybrid"));
+        assert_eq!(item("EXE:Revenue"), None, "an own tag can mean something else");
+        assert_eq!(item("EXE:RepaymentOfHybridCapital"), None);
     }
 
     #[test]

@@ -30,6 +30,28 @@ Iceland, and limited companies in Norway and Sweden, private ones included.
 
 ## Results on real accounts
 
+### Listed companies
+
+The latest 100 reports for 2024 from each of Denmark, Finland, Norway and Sweden, and all 29 from Iceland, as listed by
+filings.xbrl.org on 25 December 2026. 415 of the 429 have statements to check, and 392 of those (94.5%) pass every
+check.
+
+| Check | Reports that pass | Share |
+| --- | ---: | ---: |
+| Total assets equal total equity and liabilities | 415 of 415 | 100% |
+| Total assets equal equity plus non-current and current liabilities | 331 of 334 | 99.1% |
+| Total assets equal non-current plus current assets | 344 of 344 | 100% |
+| Total equity equals owners' equity plus non-controlling interests | 171 of 173 | 98.8% |
+| Gross profit equals revenue less cost of sales | 112 of 114 | 98.2% |
+| Net profit equals profit before tax less income tax | 378 of 387 | 97.7% |
+| Net profit equals the share of owners plus non-controlling interests | 201 of 205 | 98.0% |
+| Operating, investing and financing cash flows add up to the change in cash | 391 of 397 | 98.5% |
+
+Of the 23 that fail, 12 have a line in the same report that equals the difference, often under a tag that the company
+defined itself, and the check names it. Two have a cash flow with the wrong sign, and nine have another difference. The
+14 without statements are 11 Danish interim reports and three that the index has no data for. Repeat it with
+`sync --year 2024 --country SE --limit 100` for each country, then `quality`.
+
 ### Norwegian limited companies
 
 All accounts that the Norwegian register served on 25 December 2026 for limited companies with 250 employees or more,
@@ -43,8 +65,8 @@ All accounts that the Norwegian register served on 25 December 2026 for limited 
 | Operating profit equals total operating income less operating costs | 2,634 of 2,642 | 99.7% |
 | Net profit equals profit before tax less income tax | 2,544 of 2,572 | 98.9% |
 
-Of the 141 that fail, 65 are only slightly further off than rounding allows, 45 have a zero where a total was probably
-left out, and 31 have another error. Repeat it with `sync-norway --min-employees 250 --limit 2000`, then `quality`.
+Of the 141 that fail, 65 are only slightly further off than rounding allows, 44 have a zero where a total was probably
+left out, and 32 have another error. Repeat it with `sync-norway --min-employees 250 --limit 2000`, then `quality`.
 
 ### Swedish limited companies
 
@@ -149,7 +171,7 @@ report uses wins. If a required input is missing, the line stays empty.
 - Swedish reports of private companies split loans over many lines, so net debt is empty for them. Small companies do not
   file a cash flow statement.
 - Banks and insurers use different statements, so many of their lines are empty.
-- Tags that a company defines itself are stored but not mapped.
+- Of the tags that companies define themselves, only common ones such as hybrid capital are mapped. The others are stored.
 
 ## Contributing
 

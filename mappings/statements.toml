@@ -1,6 +1,7 @@
 # Mapping from filed tags to the nordfilings chart of accounts.
 # `ifrs-full:` names come from the IFRS taxonomy, `brreg:` names are paths in the answers of the
 # Norwegian register of company accounts, `se-gen-base:` names come from the Swedish taxonomies K2 and K3.
+# `*:` names cover tags that companies define themselves, whatever the company.
 #
 # This file is data, not code, so that a finance reader can review it. Bump
 # `version` on every change: each stored value records the version that produced it.
@@ -12,7 +13,7 @@
 #           within the rounding the filer declared. A check passes if any variant passes.
 #           A term marked `optional` counts as zero if the filing does not report it.
 
-version = "2026.12.4"
+version = "2026.12.6"
 
 # ---------------------------------------------------------------- Income statement
 
@@ -173,6 +174,17 @@ period = "duration"
 concepts = [{ name = "ifrs-full:ProfitLossAttributableToNoncontrollingInterests" }]
 
 [[items]]
+id = "net_profit_hybrid"
+label = "Net profit, holders of hybrid capital"
+statement = "income"
+period = "duration"
+note = "Interest on perpetual bonds that count as equity. It does not belong to the shareholders."
+concepts = [
+  { name = "*:ProfitLossAttributableToHybridCapitalOwners" },
+  { name = "*:ProfitLossAttributableToAdditionalTier1CapitalHolders" },
+]
+
+[[items]]
 id = "eps_basic"
 label = "Earnings per share, basic"
 statement = "income"
@@ -250,7 +262,10 @@ id = "held_for_sale_assets"
 label = "Assets held for sale"
 statement = "balance"
 period = "instant"
-concepts = [{ name = "ifrs-full:NoncurrentAssetsOrDisposalGroupsClassifiedAsHeldForSale" }]
+concepts = [
+  { name = "ifrs-full:NoncurrentAssetsOrDisposalGroupsClassifiedAsHeldForSale" },
+  { name = "ifrs-full:NoncurrentAssetsOrDisposalGroupsClassifiedAsHeldForSaleOrAsHeldForDistributionToOwners" },
+]
 
 [[items]]
 id = "total_assets"
@@ -276,6 +291,14 @@ label = "Equity, non-controlling interests"
 statement = "balance"
 period = "instant"
 concepts = [{ name = "ifrs-full:NoncontrollingInterests" }]
+
+[[items]]
+id = "equity_hybrid"
+label = "Hybrid capital"
+statement = "balance"
+period = "instant"
+note = "Perpetual bonds that count as equity, such as the additional tier 1 capital of banks. Not part of net debt here."
+concepts = [{ name = "*:HybridCapital" }, { name = "*:AdditionalTier1Capital" }]
 
 [[items]]
 id = "restricted_equity"
@@ -317,8 +340,25 @@ id = "provisions"
 label = "Provisions"
 statement = "balance"
 period = "instant"
-note = "Only in Swedish reports, where provisions are not part of liabilities."
-concepts = [{ name = "se-gen-base:Avsattningar" }]
+note = "Outside liabilities in the accounts of a single Swedish company, and in those of some groups."
+concepts = [{ name = "ifrs-full:Provisions" }, { name = "se-gen-base:Avsattningar" }]
+
+[[items]]
+id = "provisions_noncurrent"
+label = "Non-current provisions"
+statement = "balance"
+period = "instant"
+concepts = [
+  { name = "ifrs-full:NoncurrentProvisions" },
+  { name = "ifrs-full:OtherLongtermProvisions", note = "Without provisions for employee benefits" },
+]
+
+[[items]]
+id = "provisions_current"
+label = "Current provisions"
+statement = "balance"
+period = "instant"
+concepts = [{ name = "ifrs-full:CurrentProvisions" }]
 
 [[items]]
 id = "borrowings_noncurrent"
@@ -501,6 +541,17 @@ period = "duration"
 concepts = [{ name = "ifrs-full:CashFlowsFromUsedInFinancingActivities" }]
 
 [[items]]
+id = "discontinued_cash_flow"
+label = "Cash flow from discontinued operations"
+statement = "cash_flow"
+period = "duration"
+note = "Only if the company shows it as one line next to the three cash flows."
+concepts = [
+  { name = "ifrs-full:IncreaseDecreaseInCashAndCashEquivalentsDiscontinuedOperations" },
+  { name = "*:IncreaseDecreaseInCashAndCashEquivalentsBeforeEffectOfExchangeRateChangesDiscontinuedOperations" },
+]
+
+[[items]]
 id = "fx_effect"
 label = "Exchange rate effect on cash"
 statement = "cash_flow"
@@ -548,6 +599,9 @@ label = "Total assets equal equity plus non-current and current liabilities"
 variants = [
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }],
   [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "held_for_sale_liabilities", weight = -1 }],
+  # Some groups show provisions between equity and liabilities.
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "provisions", weight = -1 }],
+  [{ item = "total_assets", weight = 1 }, { item = "total_equity", weight = -1 }, { item = "noncurrent_liabilities", weight = -1 }, { item = "current_liabilities", weight = -1 }, { item = "provisions_noncurrent", weight = -1 }, { item = "provisions_current", weight = -1, optional = true }],
   # Swedish reports leave out headings without an amount. Only they have restricted equity.
   [{ item = "total_assets", weight = 1 }, { item = "restricted_equity", weight = -1 }, { item = "unrestricted_equity", weight = -1, optional = true }, { item = "untaxed_reserves", weight = -1, optional = true }, { item = "provisions", weight = -1, optional = true }, { item = "noncurrent_liabilities", weight = -1, optional = true }, { item = "current_liabilities", weight = -1, optional = true }],
 ]
@@ -565,6 +619,7 @@ id = "equity_split"
 label = "Total equity equals owners' equity plus non-controlling interests"
 variants = [
   [{ item = "total_equity", weight = 1 }, { item = "equity_owners", weight = -1 }, { item = "equity_minority", weight = -1 }],
+  [{ item = "total_equity", weight = 1 }, { item = "equity_owners", weight = -1 }, { item = "equity_minority", weight = -1 }, { item = "equity_hybrid", weight = -1 }],
 ]
 
 [[checks]]
@@ -603,6 +658,7 @@ id = "profit_split"
 label = "Net profit equals the share of owners plus non-controlling interests"
 variants = [
   [{ item = "net_profit", weight = 1 }, { item = "net_profit_owners", weight = -1 }, { item = "net_profit_minority", weight = -1 }],
+  [{ item = "net_profit", weight = 1 }, { item = "net_profit_owners", weight = -1 }, { item = "net_profit_minority", weight = -1 }, { item = "net_profit_hybrid", weight = -1 }],
 ]
 
 [[checks]]
@@ -612,4 +668,6 @@ variants = [
   [{ item = "net_change_before_fx", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }],
   [{ item = "net_change_in_cash", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }],
   [{ item = "net_change_in_cash", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }, { item = "fx_effect", weight = -1 }],
+  [{ item = "net_change_before_fx", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }, { item = "discontinued_cash_flow", weight = -1 }],
+  [{ item = "net_change_in_cash", weight = 1 }, { item = "operating_cash_flow", weight = -1 }, { item = "investing_cash_flow", weight = -1 }, { item = "financing_cash_flow", weight = -1 }, { item = "discontinued_cash_flow", weight = -1 }, { item = "fx_effect", weight = -1, optional = true }],
 ]

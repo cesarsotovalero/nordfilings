@@ -86,7 +86,7 @@ pub fn normalise(facts: &[Fact], mapping: &Mapping) -> Normalised {
         }
         let Year { values, .. } = year;
         let values: BTreeMap<_, _> = values.into_iter().filter_map(|(id, v)| Some((id, v?))).collect();
-        out.checks.extend(run_checks(mapping, &values, end));
+        out.checks.extend(run_checks(mapping, &values, facts, end));
         out.values.extend(values.into_values());
     }
     out.currency = Some(currency);
@@ -95,9 +95,8 @@ pub fn normalise(facts: &[Fact], mapping: &Mapping) -> Normalised {
 
 /// Some filers add a convenience translation, so take the currency most mapped facts use.
 fn main_currency(facts: &[Fact], mapping: &Mapping) -> Option<String> {
-    let mapped = mapped_concepts(mapping);
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for fact in facts.iter().filter(|f| mapped.contains_key(f.concept.as_str())) {
+    for fact in facts.iter().filter(|f| mapping.rule(&f.concept).is_some()) {
         if let Some(code) = fact.unit.strip_prefix("iso4217:")
             && !code.contains('/')
         {
@@ -110,20 +109,11 @@ fn main_currency(facts: &[Fact], mapping: &Mapping) -> Option<String> {
         .map(|(code, _)| code.to_owned())
 }
 
-fn mapped_concepts(mapping: &Mapping) -> HashMap<&str, &Item> {
-    mapping
-        .items
-        .iter()
-        .flat_map(|i| i.concepts.iter().map(move |c| (c.name.as_str(), i)))
-        .collect()
-}
-
 /// The years a filing reports, as end date to start date. None if it is an interim report.
 fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
-    let mapped = mapped_concepts(mapping);
     let mut items: BTreeMap<(Date, Date), BTreeSet<&str>> = BTreeMap::new();
     for fact in facts {
-        if let (Some(start), Some(item)) = (fact.start, mapped.get(fact.concept.as_str())) {
+        if let (Some(start), Some((_, item))) = (fact.start, mapping.rule(&fact.concept)) {
             items.entry((fact.end, start)).or_default().insert(&item.id);
         }
     }
@@ -171,7 +161,7 @@ fn days_between(start: Date, end: Date) -> i32 {
 
 type PeriodKey = (Option<Date>, Date);
 
-/// The facts of a filing that the mapping can use, indexed by concept and period.
+/// The facts of a filing that the mapping can use, indexed by rule and period.
 struct Book<'a> {
     mapping: &'a Mapping,
     facts: HashMap<(&'a str, PeriodKey), Vec<&'a Fact>>,
@@ -183,10 +173,9 @@ impl<'a> Book<'a> {
     fn new(facts: &'a [Fact], mapping: &'a Mapping, currency: &str) -> Self {
         let money = format!("iso4217:{currency}");
         let per_share = format!("{money}/xbrli:shares");
-        let mapped = mapped_concepts(mapping);
         let mut index: HashMap<_, Vec<&Fact>> = HashMap::new();
         for fact in facts {
-            let Some(item) = mapped.get(fact.concept.as_str()) else {
+            let Some((rule, item)) = mapping.rule(&fact.concept) else {
                 continue;
             };
             let expected = match item.unit {
@@ -195,7 +184,7 @@ impl<'a> Book<'a> {
             };
             if &fact.unit == expected {
                 index
-                    .entry((fact.concept.as_str(), (fact.start, fact.end)))
+                    .entry((rule.name.as_str(), (fact.start, fact.end)))
                     .or_default()
                     .push(fact);
             }
@@ -252,7 +241,7 @@ impl Year<'_> {
                 consistent(facts).then_some(best.value),
                 best.margin(),
                 Origin::Tagged {
-                    concept: rule.name.clone(),
+                    concept: best.concept.clone(),
                     fact_ids: facts.iter().map(|f| f.id.clone()).collect(),
                 },
             ))
@@ -288,13 +277,18 @@ fn consistent(facts: &[&Fact]) -> bool {
     low <= high
 }
 
-fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: Date) -> Vec<CheckResult> {
+fn run_checks(
+    mapping: &Mapping,
+    values: &BTreeMap<String, Value>,
+    facts: &[Fact],
+    end: Date,
+) -> Vec<CheckResult> {
     let mut results = Vec::new();
     for check in &mapping.checks {
         let tried: Vec<CheckResult> = check
             .variants
             .iter()
-            .filter_map(|terms| evaluate(&check.id, terms, values, end))
+            .filter_map(|terms| evaluate(&check.id, terms, values, facts, end))
             .collect();
         let best = tried
             .iter()
@@ -306,7 +300,13 @@ fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: Date) ->
 }
 
 /// Returns `None` when the filing does not report every item the identity needs.
-fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: Date) -> Option<CheckResult> {
+fn evaluate(
+    check: &str,
+    terms: &[Term],
+    values: &BTreeMap<String, Value>,
+    facts: &[Fact],
+    end: Date,
+) -> Option<CheckResult> {
     let (mut difference, mut tolerance) = (Decimal::ZERO, Decimal::ZERO);
     let mut parts = Vec::new();
     for term in terms {
@@ -324,21 +324,40 @@ fn evaluate(check: &str, terms: &[Term], values: &BTreeMap<String, Value>, end: 
     let flipped = parts
         .iter()
         .find(|(_, part)| !part.is_zero() && (difference - Decimal::TWO * part).abs() <= tolerance);
+    // The missing part is often another line of the report. Fewer than three digits match by accident.
+    let digits = difference.mantissa().abs().to_string();
+    let line = (digits.trim_end_matches('0').len() >= 3)
+        .then(|| {
+            let of = values.get(&terms.first()?.item)?;
+            facts
+                .iter()
+                .filter(|f| (f.start, f.end, &f.unit) == (of.start, of.end, &of.unit))
+                .filter(|f| parts.iter().all(|(_, part)| part.abs() != f.value.abs()))
+                .map(|f| ((f.value.abs() - difference.abs()).abs(), &f.concept))
+                .filter(|(gap, _)| *gap <= tolerance)
+                .min()
+        })
+        .flatten();
     // A zero can stand for a total the filer left out, if a positive amount would close the gap.
     let zero = parts
         .iter()
         .find(|(term, part)| part.is_zero() && (difference * term.weight).is_sign_negative());
-    let hint = match (flipped, zero) {
-        _ if passed => None,
-        (Some((term, _)), _) => Some(format!(
+    let hint = if passed {
+        None
+    } else if let Some((term, _)) = flipped {
+        Some(format!(
             "{} looks like it was filed with the wrong sign",
             term.item
-        )),
-        (None, Some((term, _))) => Some(format!(
-            "the filing gives zero for {}, which may mean it was left out",
-            term.item
-        )),
-        _ => None,
+        ))
+    } else if let Some((_, concept)) = line {
+        Some(format!("the difference equals {concept} in the same report"))
+    } else {
+        zero.map(|(term, _)| {
+            format!(
+                "the filing gives zero for {}, which may mean it was left out",
+                term.item
+            )
+        })
     };
     Some(CheckResult {
         check: check.to_owned(),
@@ -456,6 +475,75 @@ mod tests {
         let n = normalise(&facts, &Mapping::bundled());
         let check = n.checks.iter().find(|c| c.check == "gross_profit").unwrap();
         assert!(check.hint.as_deref().unwrap().contains("zero for cost_of_sales"));
+    }
+
+    #[test]
+    fn names_the_line_that_explains_a_difference() {
+        let hint = |revenue: i64, other: i64| {
+            let mut facts = base();
+            facts[0] = fact("Revenue", revenue);
+            facts.push(fact("EXE:OtherSales", other));
+            let checks = normalise(&facts, &Mapping::bundled()).checks;
+            checks
+                .into_iter()
+                .find(|c| c.check == "gross_profit")
+                .unwrap()
+                .hint
+        };
+        assert_eq!(
+            hint(877, 123).unwrap(),
+            "the difference equals EXE:OtherSales in the same report"
+        );
+        assert_eq!(hint(877, 140), None);
+        assert_eq!(hint(980, 20), None, "two digits can match by accident");
+    }
+
+    #[test]
+    fn hybrid_capital_is_a_third_part_of_equity() {
+        let mut facts = base();
+        facts.extend([
+            fact("Equity", 1000),
+            fact("EquityAttributableToOwnersOfParent", 700),
+            fact("NoncontrollingInterests", 100),
+            fact("EXE:HybridCapital", 200),
+        ]);
+        facts.last_mut().unwrap().start = None;
+        let n = normalise(&facts, &Mapping::bundled());
+        assert!(
+            n.checks
+                .iter()
+                .find(|c| c.check == "equity_split")
+                .unwrap()
+                .passed
+        );
+        let hybrid = n.values.iter().find(|v| v.item == "equity_hybrid").unwrap();
+        assert!(matches!(&hybrid.origin, Origin::Tagged { concept, .. } if concept == "EXE:HybridCapital"));
+    }
+
+    #[test]
+    fn provisions_can_stand_between_equity_and_liabilities() {
+        let split = |assets: i64| {
+            let mut facts = base();
+            facts.extend([
+                fact("Assets", assets),
+                fact("Equity", 300),
+                fact("NoncurrentLiabilities", 250),
+                fact("CurrentLiabilities", 350),
+                fact("LiabilitiesIncludedInDisposalGroupsClassifiedAsHeldForSale", 20),
+                fact("NoncurrentProvisions", 60),
+                fact("CurrentProvisions", 40),
+            ]);
+            let checks = normalise(&facts, &Mapping::bundled()).checks;
+            checks
+                .into_iter()
+                .find(|c| c.check == "liability_split")
+                .unwrap()
+                .passed
+        };
+        assert!(split(900), "provisions are part of the liabilities");
+        assert!(split(920), "liabilities held for sale are not");
+        assert!(split(1000), "provisions are not");
+        assert!(!split(960), "only some of the provisions are");
     }
 
     #[test]

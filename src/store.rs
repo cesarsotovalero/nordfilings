@@ -114,11 +114,17 @@ impl Store {
 
     /// Records the listing and returns the hash of the raw file, if it was already downloaded.
     pub fn register(&self, listing: &Listing) -> Result<Option<String>> {
-        // Sources are read oldest year first, so the latest name wins.
+        // The name in the latest filing wins, whatever order the filings are read in.
         self.db.execute(
             "INSERT INTO company (id, name, country) VALUES (?1, ?2, ?3)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, country = excluded.country",
-            params![listing.company_id, listing.company, listing.country],
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, country = excluded.country
+             WHERE NOT EXISTS (SELECT 1 FROM filing WHERE company_id = ?1 AND known_on > ?4)",
+            params![
+                listing.company_id,
+                listing.company,
+                listing.country,
+                listing.known_on
+            ],
         )?;
         // A filing keeps the earliest day on which it was known.
         self.db.execute(

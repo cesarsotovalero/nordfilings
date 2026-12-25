@@ -10,8 +10,8 @@ export function Rules() {
       <h1>How filed tags become one set of statements</h1>
       <p>
         Companies tag the same idea in different ways. For each line, the first tag in the list that a report uses wins.
-        If a required input is missing, the line stays empty rather than being guessed. These are the rules in version{' '}
-        {data.version}.
+        If a required input is missing, the line stays empty rather than being guessed. A star stands for the tags that
+        companies define themselves. These are the rules in version {data.version}.
       </p>
       <div className="scroll">
         <table className="rules">

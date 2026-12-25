@@ -64,8 +64,8 @@ sync-sweden` then reads them. Files and reports it already has are skipped, so o
 - **Reports the index could not process.** They are listed without data, and `sync` counts them.
 - **Other companies outside ESEF.** The rules cover regulated markets, so growth markets such as First North are out,
   and so are private companies in Denmark, Finland and Iceland. Their national registers are the next step.
-- **Company-specific tags.** Issuers may define their own tags. They are stored but not mapped. `nordfilings unmapped`
-  lists them by how many filings use them.
+- **Most company-specific tags.** Issuers may define their own tags. They are all stored, but the rules read only names
+  that several companies use, such as hybrid capital. `nordfilings unmapped` lists the rest by how many filings use them.
 - **Text and breakdowns.** Notes, segments and equity components stay in the raw file and are not in the store.
 
 No filings are published in this repository. The reports under `tests/fixtures` are made up.

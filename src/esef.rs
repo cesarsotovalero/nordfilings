@@ -1,6 +1,7 @@
 //! Client for filings.xbrl.org, the public index of ESEF annual reports.
 //! API notes: <https://filings.xbrl.org/docs/api>
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
@@ -126,6 +127,8 @@ fn parse_index(body: &[u8], base: &str) -> Result<Vec<Listing>> {
             package_url: absolute(a.package_url),
         });
     }
+    // Latest first, so that a limit takes annual reports before the interim reports of the same year.
+    listings.sort_by_key(|l| Reverse(l.period_end));
     Ok(listings)
 }
 
@@ -144,7 +147,7 @@ mod tests {
         let listings = parse_index(body, BASE_URL).unwrap();
         assert_eq!(listings.len(), 3, "the entry without a company is skipped");
         let first = &listings[0];
-        assert_eq!(first.company, "Exempel AB");
+        assert_eq!(first.company, "Exempel Förr AB", "the latest period comes first");
         assert_eq!(
             (first.known_on, first.known_basis),
             ("2023-03-20".parse().unwrap(), "published")

@@ -494,11 +494,7 @@ impl Store {
                     }));
                 }
                 Source::Tagged {
-                    note: definition
-                        .concepts
-                        .iter()
-                        .find(|c| &c.name == concept)
-                        .and_then(|c| c.note.clone()),
+                    note: mapping.rule(concept).and_then(|(rule, _)| rule.note.clone()),
                     concept: concept.clone(),
                     facts,
                 }
@@ -670,11 +666,6 @@ impl Store {
 
     /// Concepts the mapping does not use, by the number of filings that report them.
     pub fn unmapped_concepts(&self, mapping: &Mapping, limit: usize) -> Result<Vec<(String, u32)>> {
-        let mapped: HashSet<&str> = mapping
-            .items
-            .iter()
-            .flat_map(|i| i.concepts.iter().map(|c| c.name.as_str()))
-            .collect();
         let mut query = self
             .db
             .prepare("SELECT concept, COUNT(DISTINCT filing_id) AS n FROM fact GROUP BY concept ORDER BY n DESC, concept")?;
@@ -683,7 +674,7 @@ impl Store {
             .collect::<Result<_, _>>()?;
         Ok(all
             .into_iter()
-            .filter(|(concept, _)| !mapped.contains(concept.as_str()))
+            .filter(|(concept, _)| mapping.rule(concept).is_none())
             .take(limit)
             .collect())
     }
