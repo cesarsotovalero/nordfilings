@@ -52,5 +52,8 @@ A year is a period of 350 to 380 days with at least three mapped lines, which co
 years and 52 or 53 week years. A company that moves its year end files one longer or shorter period. It is used when a
 report has no full year with the same end, and the interface shows its length.
 
+Interim reports are stored but not used. The index lists some of them next to the annual reports. They are recognised by
+their comparison: an interim report compares with the same months of the year before, an annual report with a full year.
+
 If a company changes its reporting currency, each year is shown in the currency of the latest report that covers it.
 Amounts are never converted.

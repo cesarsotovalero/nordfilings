@@ -70,7 +70,11 @@ pub fn normalise(facts: &[Fact], mapping: &Mapping) -> Normalised {
     };
     let book = Book::new(facts, mapping, &currency);
     let mut out = Normalised::default();
-    for (end, start) in fiscal_years(facts, mapping) {
+    let years = fiscal_years(facts, mapping);
+    if years.is_empty() {
+        return out;
+    }
+    for (end, start) in years {
         let mut year = Year {
             book: &book,
             start,
@@ -114,7 +118,7 @@ fn mapped_concepts(mapping: &Mapping) -> HashMap<&str, &Item> {
         .collect()
 }
 
-/// The years a filing reports, as end date to start date.
+/// The years a filing reports, as end date to start date. None if it is an interim report.
 fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
     let mapped = mapped_concepts(mapping);
     let mut items: BTreeMap<(Date, Date), BTreeSet<&str>> = BTreeMap::new();
@@ -140,6 +144,16 @@ fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<Date, Date> {
     if let Some(&(last, _)) = items.keys().next_back()
         && !years.contains_key(&last)
     {
+        // An interim report compares with the same months of the year before, an annual report with a full year.
+        let days = |start, end| days_between(start, end) + 1;
+        let interim = items.keys().filter(|&&(end, _)| end == last).any(|&(_, start)| {
+            items.keys().any(|&(e, s)| {
+                YEAR_DAYS.contains(&days_between(e, last)) && (days(s, e) - days(start, last)).abs() <= 7
+            })
+        });
+        if interim {
+            return BTreeMap::new();
+        }
         years.extend(pick(&TRANSITION_DAYS, Some(last)));
     }
     years
@@ -466,6 +480,30 @@ mod tests {
         }));
         let n = normalise(&both, &Mapping::bundled());
         assert_eq!(amount(&n, "revenue"), millions(1000));
+    }
+
+    #[test]
+    fn an_interim_report_gives_no_values() {
+        let period = |from: &str, to: &str| {
+            let mut facts = base();
+            for f in &mut facts {
+                f.id = format!("{}-{from}", f.id);
+                f.start = f.start.map(|_| date(from));
+                f.end = date(to);
+            }
+            facts
+        };
+        let mut facts = period("2024-01-01", "2024-06-30");
+        facts.extend(period("2023-01-01", "2023-12-31"));
+        let n = normalise(&facts, &Mapping::bundled());
+        assert!(
+            n.values.iter().any(|v| v.end == date("2024-06-30")),
+            "a short year after a full one"
+        );
+
+        facts.extend(period("2023-01-01", "2023-06-30"));
+        let n = normalise(&facts, &Mapping::bundled());
+        assert!(n.values.is_empty() && n.currency.is_none());
     }
 
     #[test]
