@@ -1,0 +1,111 @@
+//! The pipeline: index, download, parse, normalise, store.
+
+use std::collections::BTreeSet;
+
+use anyhow::Result;
+use futures::{StreamExt, stream};
+use serde::Serialize;
+
+use crate::esef::{Client, Listing};
+use crate::lake::Lake;
+use crate::mapping::Mapping;
+use crate::normalise::normalise;
+use crate::oim::read_facts;
+use crate::store::Store;
+
+/// Parallel downloads. The index is a free public service, so stay modest.
+const DOWNLOADS: usize = 4;
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Summary {
+    pub listed: usize,
+    pub new: usize,
+    pub already_stored: usize,
+    /// Listed without machine-readable data, because the index could not process the report.
+    pub without_data: usize,
+    pub failed: Vec<String>,
+}
+
+pub struct Scope {
+    pub years: Vec<i32>,
+    pub countries: BTreeSet<String>,
+    /// Only companies whose name contains this text or whose LEI equals it.
+    pub company: Option<String>,
+    pub limit: Option<usize>,
+}
+
+impl Scope {
+    fn includes(&self, listing: &Listing) -> bool {
+        self.countries.contains(&listing.country)
+            && self.company.as_deref().is_none_or(|c| {
+                listing.lei.eq_ignore_ascii_case(c)
+                    || listing.company.to_lowercase().contains(&c.to_lowercase())
+            })
+    }
+}
+
+pub async fn sync(
+    client: &Client,
+    lake: &Lake,
+    store: &mut Store,
+    mapping: &Mapping,
+    scope: &Scope,
+) -> Result<Summary> {
+    let mut summary = Summary::default();
+    let mut wanted = Vec::new();
+    for &year in &scope.years {
+        let listings = client.index(year).await?;
+        tracing::info!(year, listed = listings.len(), "read the index");
+        for listing in listings.into_iter().filter(|l| scope.includes(l)) {
+            if scope.limit.is_some_and(|max| summary.listed >= max) {
+                break;
+            }
+            summary.listed += 1;
+            let stored = store.register(&listing)?;
+            match (stored, listing.json_url) {
+                (Some(_), _) => summary.already_stored += 1,
+                (None, None) => summary.without_data += 1,
+                (None, Some(url)) => wanted.push((listing.id, url)),
+            }
+        }
+    }
+
+    let total = wanted.len();
+    let mut downloads = stream::iter(wanted)
+        .map(|(id, url)| async move {
+            let body = client.download(&url).await;
+            (id, body)
+        })
+        .buffer_unordered(DOWNLOADS);
+    while let Some((id, body)) = downloads.next().await {
+        // One unreadable report must not stop the rest.
+        match body.and_then(|bytes| process(&id, &bytes, lake, store, mapping)) {
+            Ok(()) => summary.new += 1,
+            Err(error) => {
+                tracing::warn!(filing = id, "{error:#}");
+                summary.failed.push(id);
+            }
+        }
+        let done = summary.new + summary.failed.len();
+        if done % 25 == 0 || done == total {
+            tracing::info!("{done} of {total} filings done");
+        }
+    }
+    Ok(summary)
+}
+
+fn process(id: &str, bytes: &[u8], lake: &Lake, store: &mut Store, mapping: &Mapping) -> Result<()> {
+    let hash = lake.put(bytes)?;
+    let facts = read_facts(bytes)?;
+    store.save(id, &hash, &facts, &normalise(&facts, mapping), &mapping.version)
+}
+
+/// Applies the current mapping to every stored filing, without downloading anything.
+pub fn rebuild(store: &mut Store, mapping: &Mapping) -> Result<usize> {
+    let filings = store.filings_with_facts()?;
+    for id in &filings {
+        let facts = store.facts(id)?;
+        store.save_derived(id, &normalise(&facts, mapping), &mapping.version)?;
+    }
+    Ok(filings.len())
+}

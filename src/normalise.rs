@@ -1,0 +1,436 @@
+//! Turns the facts of one filing into canonical values and checks them.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::mapping::{Item, Mapping, PeriodKind, Term, UnitKind};
+use crate::oim::Fact;
+
+/// A fiscal year is 52 or 53 weeks or 12 months.
+/// shortcut: longer or shorter transition years are left out, add them when a user needs one.
+const YEAR_DAYS: std::ops::RangeInclusive<i64> = 350..=380;
+/// A duration counts as a reported year only if it carries this many mapped items.
+const MIN_ITEMS: usize = 3;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Value {
+    pub item: String,
+    pub start: Option<NaiveDate>,
+    pub end: NaiveDate,
+    pub unit: String,
+    /// `None` when the filing reports contradicting values for the same concept.
+    pub amount: Option<Decimal>,
+    /// How far the true value may be from `amount`, from the declared rounding.
+    pub margin: Decimal,
+    pub origin: Origin,
+}
+
+/// Where a value comes from: tagged facts, or a formula over other items.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Origin {
+    Tagged {
+        concept: String,
+        fact_ids: Vec<String>,
+    },
+    Formula {
+        terms: Vec<Term>,
+        /// Optional inputs the filing does not report. They count as zero.
+        absent: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckResult {
+    pub check: String,
+    pub end: NaiveDate,
+    pub passed: bool,
+    pub difference: Decimal,
+    pub tolerance: Decimal,
+    /// The items of the variant that was used.
+    pub items: Vec<String>,
+    pub hint: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Normalised {
+    pub currency: Option<String>,
+    pub values: Vec<Value>,
+    pub checks: Vec<CheckResult>,
+}
+
+pub fn normalise(facts: &[Fact], mapping: &Mapping) -> Normalised {
+    let Some(currency) = main_currency(facts, mapping) else {
+        return Normalised::default();
+    };
+    let book = Book::new(facts, mapping, &currency);
+    let mut out = Normalised::default();
+    for (end, start) in fiscal_years(facts, mapping) {
+        let mut year = Year {
+            book: &book,
+            start,
+            end,
+            values: BTreeMap::new(),
+        };
+        for item in &mapping.items {
+            year.resolve(item);
+        }
+        let Year { values, .. } = year;
+        let values: BTreeMap<_, _> = values.into_iter().filter_map(|(id, v)| Some((id, v?))).collect();
+        out.checks.extend(run_checks(mapping, &values, end));
+        out.values.extend(values.into_values());
+    }
+    out.currency = Some(currency);
+    out
+}
+
+/// Some filers add a convenience translation, so take the currency most mapped facts use.
+fn main_currency(facts: &[Fact], mapping: &Mapping) -> Option<String> {
+    let mapped = mapped_concepts(mapping);
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for fact in facts.iter().filter(|f| mapped.contains_key(f.concept.as_str())) {
+        if let Some(code) = fact.unit.strip_prefix("iso4217:")
+            && !code.contains('/')
+        {
+            *counts.entry(code).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .max_by_key(|&(_, n)| n)
+        .map(|(code, _)| code.to_owned())
+}
+
+fn mapped_concepts(mapping: &Mapping) -> HashMap<&str, &Item> {
+    mapping
+        .items
+        .iter()
+        .flat_map(|i| i.concepts.iter().map(move |c| (c.name.as_str(), i)))
+        .collect()
+}
+
+/// The years a filing reports, as end date to start date.
+fn fiscal_years(facts: &[Fact], mapping: &Mapping) -> BTreeMap<NaiveDate, NaiveDate> {
+    let mapped = mapped_concepts(mapping);
+    let mut items: BTreeMap<(NaiveDate, NaiveDate), BTreeSet<&str>> = BTreeMap::new();
+    for fact in facts {
+        if let (Some(start), Some(item)) = (fact.start, mapped.get(fact.concept.as_str()))
+            && YEAR_DAYS.contains(&((fact.end - start).num_days() + 1))
+        {
+            items.entry((fact.end, start)).or_default().insert(&item.id);
+        }
+    }
+    let mut years: BTreeMap<NaiveDate, (NaiveDate, usize)> = BTreeMap::new();
+    for ((end, start), found) in items {
+        let n = found.len();
+        if n >= MIN_ITEMS && years.get(&end).is_none_or(|&(_, best)| n > best) {
+            years.insert(end, (start, n));
+        }
+    }
+    years.into_iter().map(|(end, (start, _))| (end, start)).collect()
+}
+
+type PeriodKey = (Option<NaiveDate>, NaiveDate);
+
+/// The facts of a filing that the mapping can use, indexed by concept and period.
+struct Book<'a> {
+    mapping: &'a Mapping,
+    facts: HashMap<(&'a str, PeriodKey), Vec<&'a Fact>>,
+    money: String,
+    per_share: String,
+}
+
+impl<'a> Book<'a> {
+    fn new(facts: &'a [Fact], mapping: &'a Mapping, currency: &str) -> Self {
+        let money = format!("iso4217:{currency}");
+        let per_share = format!("{money}/xbrli:shares");
+        let mapped = mapped_concepts(mapping);
+        let mut index: HashMap<_, Vec<&Fact>> = HashMap::new();
+        for fact in facts {
+            let Some(item) = mapped.get(fact.concept.as_str()) else {
+                continue;
+            };
+            let expected = match item.unit {
+                UnitKind::Money => &money,
+                UnitKind::PerShare => &per_share,
+            };
+            if &fact.unit == expected {
+                index
+                    .entry((fact.concept.as_str(), (fact.start, fact.end)))
+                    .or_default()
+                    .push(fact);
+            }
+        }
+        Self {
+            mapping,
+            facts: index,
+            money,
+            per_share,
+        }
+    }
+}
+
+struct Year<'a> {
+    book: &'a Book<'a>,
+    start: NaiveDate,
+    end: NaiveDate,
+    /// `None` marks an item that was looked for and not found.
+    values: BTreeMap<String, Option<Value>>,
+}
+
+impl Year<'_> {
+    fn resolve(&mut self, item: &Item) -> Option<Value> {
+        if let Some(done) = self.values.get(&item.id) {
+            return done.clone();
+        }
+        let value = self.tagged(item).or_else(|| self.computed(item));
+        self.values.insert(item.id.clone(), value.clone());
+        value
+    }
+
+    fn value(&self, item: &Item, amount: Option<Decimal>, margin: Decimal, origin: Origin) -> Value {
+        Value {
+            item: item.id.clone(),
+            start: (item.period == PeriodKind::Duration).then_some(self.start),
+            end: self.end,
+            unit: match item.unit {
+                UnitKind::Money => self.book.money.clone(),
+                UnitKind::PerShare => self.book.per_share.clone(),
+            },
+            amount,
+            margin,
+            origin,
+        }
+    }
+
+    fn tagged(&self, item: &Item) -> Option<Value> {
+        let start = (item.period == PeriodKind::Duration).then_some(self.start);
+        item.concepts.iter().find_map(|rule| {
+            let facts = self.book.facts.get(&(rule.name.as_str(), (start, self.end)))?;
+            let best = facts.iter().min_by_key(|f| f.margin())?;
+            Some(self.value(
+                item,
+                consistent(facts).then_some(best.value),
+                best.margin(),
+                Origin::Tagged {
+                    concept: rule.name.clone(),
+                    fact_ids: facts.iter().map(|f| f.id.clone()).collect(),
+                },
+            ))
+        })
+    }
+
+    fn computed(&mut self, item: &Item) -> Option<Value> {
+        if item.formula.is_empty() {
+            return None;
+        }
+        let mapping = self.book.mapping;
+        let (mut sum, mut margin) = (Decimal::ZERO, Decimal::ZERO);
+        let (mut terms, mut absent) = (Vec::new(), Vec::new());
+        for term in &item.formula {
+            match self.resolve(mapping.item(&term.item)?) {
+                Some(input) => {
+                    sum += input.amount? * term.weight;
+                    margin += input.margin * term.weight.abs();
+                    terms.push(term.clone());
+                }
+                None if term.optional => absent.push(term.item.clone()),
+                None => return None,
+            }
+        }
+        Some(self.value(item, Some(sum), margin, Origin::Formula { terms, absent }))
+    }
+}
+
+/// Repeated facts agree when their rounding intervals share a point.
+fn consistent(facts: &[&Fact]) -> bool {
+    let low = facts.iter().map(|f| f.value - f.margin()).max();
+    let high = facts.iter().map(|f| f.value + f.margin()).min();
+    low <= high
+}
+
+fn run_checks(mapping: &Mapping, values: &BTreeMap<String, Value>, end: NaiveDate) -> Vec<CheckResult> {
+    let mut results = Vec::new();
+    for check in &mapping.checks {
+        let tried: Vec<CheckResult> = check
+            .variants
+            .iter()
+            .filter_map(|terms| evaluate(&check.id, terms, values, end))
+            .collect();
+        let best = tried
+            .iter()
+            .find(|r| r.passed)
+            .or_else(|| tried.iter().min_by_key(|r| r.difference.abs()));
+        results.extend(best.cloned());
+    }
+    results
+}
+
+/// Returns `None` when the filing does not report every item of the identity.
+fn evaluate(
+    check: &str,
+    terms: &[Term],
+    values: &BTreeMap<String, Value>,
+    end: NaiveDate,
+) -> Option<CheckResult> {
+    let (mut difference, mut tolerance) = (Decimal::ZERO, Decimal::ZERO);
+    let mut parts = Vec::new();
+    for term in terms {
+        let value = values.get(&term.item)?;
+        let part = value.amount? * term.weight;
+        difference += part;
+        tolerance += value.margin * term.weight.abs();
+        parts.push((term.item.as_str(), part));
+    }
+    let passed = difference.abs() <= tolerance;
+    // Flipping the sign of one term changes the sum by twice that term.
+    let flipped = parts
+        .iter()
+        .find(|(_, part)| !part.is_zero() && (difference - Decimal::TWO * part).abs() <= tolerance);
+    let hint = match flipped {
+        Some((item, _)) if !passed => Some(format!("{item} looks like it was filed with the wrong sign")),
+        _ => None,
+    };
+    Some(CheckResult {
+        check: check.to_owned(),
+        end,
+        passed,
+        difference,
+        tolerance,
+        items: terms.iter().map(|t| t.item.clone()).collect(),
+        hint,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn date(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    /// A fact for calendar year 2023, in millions of SEK with no decimals.
+    fn fact(local: &str, millions: i64) -> Fact {
+        let concept = format!("ifrs-full:{local}");
+        let mapping = Mapping::ifrs();
+        let instant = mapping
+            .items
+            .iter()
+            .any(|i| i.period == PeriodKind::Instant && i.concepts.iter().any(|c| c.name == concept));
+        Fact {
+            id: format!("id-{local}"),
+            concept,
+            start: (!instant).then(|| date("2023-01-01")),
+            end: date("2023-12-31"),
+            unit: "iso4217:SEK".into(),
+            value: Decimal::from(millions * 1_000_000),
+            decimals: Some(-6),
+        }
+    }
+
+    fn base() -> Vec<Fact> {
+        vec![
+            fact("Revenue", 1000),
+            fact("CostOfSales", 600),
+            fact("GrossProfit", 400),
+            fact("ProfitLossFromOperatingActivities", 150),
+            fact("AdjustmentsForDepreciationAndAmortisationExpense", 50),
+        ]
+    }
+
+    fn amount(n: &Normalised, item: &str) -> Option<Decimal> {
+        n.values.iter().find(|v| v.item == item)?.amount
+    }
+
+    fn millions(n: i64) -> Option<Decimal> {
+        Some(Decimal::from(n * 1_000_000))
+    }
+
+    #[test]
+    fn maps_tagged_items_and_computes_ebitda() {
+        let n = normalise(&base(), &Mapping::ifrs());
+        assert_eq!(n.currency.as_deref(), Some("SEK"));
+        assert_eq!(amount(&n, "revenue"), millions(1000));
+        assert_eq!(amount(&n, "ebitda"), millions(200));
+        let ebitda = n.values.iter().find(|v| v.item == "ebitda").unwrap();
+        assert_eq!(ebitda.margin, Decimal::from(1_000_000));
+        assert!(matches!(&ebitda.origin, Origin::Formula { terms, .. } if terms.len() == 2));
+    }
+
+    #[test]
+    fn a_missing_required_input_gives_no_value_rather_than_a_wrong_one() {
+        let mut facts = base();
+        facts.push(fact("CashAndCashEquivalents", 30));
+        facts.push(fact("LongtermBorrowings", 200));
+        assert_eq!(amount(&normalise(&facts, &Mapping::ifrs()), "net_debt"), None);
+        facts.push(fact("ShorttermBorrowings", 40));
+        let n = normalise(&facts, &Mapping::ifrs());
+        assert_eq!(amount(&n, "net_debt"), millions(210));
+        let net_debt = n.values.iter().find(|v| v.item == "net_debt").unwrap();
+        assert!(matches!(&net_debt.origin, Origin::Formula { absent, .. }
+            if absent == &["leases_noncurrent", "leases_current"]));
+    }
+
+    #[test]
+    fn checks_allow_declared_rounding_and_nothing_more() {
+        let check = |gross: i64| {
+            let mut facts = base();
+            facts[2] = fact("GrossProfit", gross);
+            let n = normalise(&facts, &Mapping::ifrs());
+            n.checks.into_iter().find(|c| c.check == "gross_profit").unwrap()
+        };
+        assert!(check(400).passed);
+        assert!(check(401).passed, "three rounded figures may be 1.5 apart");
+        let failed = check(402);
+        assert!(!failed.passed);
+        assert_eq!(failed.difference, Decimal::from(2_000_000));
+    }
+
+    #[test]
+    fn suggests_a_sign_error() {
+        let mut facts = base();
+        facts[1] = fact("CostOfSales", -600);
+        let n = normalise(&facts, &Mapping::ifrs());
+        let check = n.checks.iter().find(|c| c.check == "gross_profit").unwrap();
+        assert!(!check.passed);
+        assert!(check.hint.as_deref().unwrap().starts_with("cost_of_sales"));
+    }
+
+    #[test]
+    fn repeated_facts_use_the_most_precise_or_are_withheld() {
+        let mut facts = base();
+        let mut precise = fact("Revenue", 0);
+        precise.id = "id-precise".into();
+        precise.value = Decimal::from(1_000_400_000);
+        precise.decimals = Some(-5);
+        facts.push(precise.clone());
+        let n = normalise(&facts, &Mapping::ifrs());
+        assert_eq!(amount(&n, "revenue"), Some(Decimal::from(1_000_400_000)));
+
+        facts.last_mut().unwrap().value = Decimal::from(1_300_000_000);
+        let n = normalise(&facts, &Mapping::ifrs());
+        let revenue = n.values.iter().find(|v| v.item == "revenue").unwrap();
+        assert_eq!(revenue.amount, None);
+        assert!(!n.checks.iter().any(|c| c.check == "gross_profit"));
+    }
+
+    #[test]
+    fn ignores_quarters_and_other_currencies() {
+        let mut facts = base();
+        let mut quarter = fact("ProfitLoss", 9);
+        quarter.start = Some(date("2023-10-01"));
+        facts.push(quarter);
+        let mut euro = fact("Revenue", 90);
+        euro.id = "id-eur".into();
+        euro.unit = "iso4217:EUR".into();
+        facts.push(euro);
+        let n = normalise(&facts, &Mapping::ifrs());
+        assert_eq!(amount(&n, "net_profit"), None);
+        assert_eq!(amount(&n, "revenue"), millions(1000));
+        assert!(n.values.iter().all(|v| v.end == date("2023-12-31")));
+    }
+}
