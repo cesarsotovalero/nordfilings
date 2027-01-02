@@ -5,7 +5,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM rust:1.100-slim-trixie AS app
+FROM rust:1.101-slim-trixie AS app
 WORKDIR /app
 # Build the dependencies on their own first, so that a source change does not rebuild them.
 COPY Cargo.toml Cargo.lock ./
